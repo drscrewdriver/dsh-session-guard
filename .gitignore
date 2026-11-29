@@ -9,3 +9,6 @@ node_modules/
 .dsh/
 _wt-main/
 _wt-audit/
+
+# debug scratch
+tmp/

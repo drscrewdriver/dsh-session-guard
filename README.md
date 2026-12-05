@@ -1,3 +1,7 @@
+<p align="center" dir="auto">
+  <a href="https://dshfind.com/zh/plugins/drscrewdriver/dsh-session-guard?ref=badge" rel="nofollow"><img src="https://raw.githubusercontent.com/drscrewdriver/dsh-session-guard/HEAD/assets/dshfind-card.svg" alt="dshfind - dsh-session-guard" data-canonical-src="https://dshfind.com/api/badge/drscrewdriver/dsh-session-guard" style="max-width: 100%;"></a>
+</p>
+
 <p align="center">
   <strong>高峰自动会话门：周末模式 + 高峰自动暂停 + 官方源二维判定 + 会话级冻结 + 后端自动重试</strong>
 </p>

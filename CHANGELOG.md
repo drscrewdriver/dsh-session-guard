@@ -1,6 +1,34 @@
 # Changelog
 
+## 4.7.0
+
+**TypeScript 全量化：host 半 24 个模块 + client 半 13 个全部 strict TS，构建产物仍为入库的 `lib/`。**
+
+无行为变化（4.6.0 的恢复等效修复单独发布，可独立回滚）。版本阶梯 `4.7.0-rc.1 … rc.4 → 4.7.0`。
+
+- **构建形态**：`tsconfig.host.json`（`tsc` emit `src/**/*.ts` → `lib/`，NodeNext / strict）+ `tsconfig.client.json`（`noEmit` 类型检查，bundle 仍由 `tsdown` 出 `lib/client.js`）。新增 `build:host` / `build:client` / `typecheck`；`pretest` 先 build，测试统一 import `../lib/*.js`。
+- **入口切换**：`package.json` 的 `main` / `exports["."]` 与 `dsh.plugin.json` 的 `main` 全部指向 `./lib/index.js`（原为 `./src/index.js`）。`files` 追加 `lib/`、排除仅构建期用的 `src/types/`。
+- **新增 `_tools/gate-lib-sync.mjs`**：把 `lib/` 对拍变成可执行断言——临时目录重构建后逐字节比对 + 孤儿产物检测 + 入口存在性 + 版本三方对齐。CI 与 release 门禁链统一为 `build → typecheck → lint → test → lib-sync`（`_tools/release-matrix.json` 同步并重渲染 `release.yml`）。
+- **类型真源**：`src/types/host.d.ts`（ctx / agent / session / goals / jobs / subagents / webServer / timer / commands / logger 的最小声明，全可选以保留鸭子探测语义）、`src/types/node-shims.d.ts`（本插件实际用到的 Node API；本仓依赖树离线安装，`@types/node` 不可得，故本地声明而非引入装不上的 devDependency）。
+- **client 收紧**：`SettingsScope.mode` 补 `'bridge'` 第三态（≤0.1.5 线桥轨快照的 `mode`）；`LocaleNamespaceMap` 并入 `'session-guard': SessionGuardKey`，slot 注入的 `t` 因此在编译期做键级检查。
+- **strict 改造暴露并修掉的三个真实缺陷**：① `renderContributor` 引用 apply 作用域的 `ctx`（模块级函数 → 未定义标识符）；② `BridgeDocHandle.mutate` 是 `private`，与 `SettingsScope` 的公开可选 `mutate` 冲突；③ `SettingsScope.mode` 缺 `'bridge'` 导致桥兜底分支无法赋值。
+- **测试**：新增 `tests/resume-equivalence.test.mjs`（见 4.6.0）；全量 **389 tests / 389 pass / 0 fail**（4.6.0 基线 366）。静态闸（`source-kind` / `bridge-deferrals-shell`）改为按 `.ts`/`.js` 试扩展名读源码，重命名批次不会让它们假红。
+- **locale 棘轮下压**：按钮文案全部搬进 10 语字典（新增 19 个 `pause.*` 键，键数 35 → 54），C-ui 硬编码 58 → 54。
+
 ## 4.6.0
+
+**恢复三入口统一 + 确认面（P0）：UI「继续会话」按钮与 `/guard resume` 逐项等效，真暂停放得掉。**
+
+- **事故根因**：三条恢复路径各自演进——UI 按钮走 `stepResume`（只放 step 门 + 请求级 hold，**从不调 `pauseGate.resume`**）、`/guard resume` 走 `pauseGate.resume`、RPC `resume` 走 `gate.resume`（硬编码 `confirm:true`）。于是「真暂停时点按钮什么也没发生」，而命令却能恢复。
+- **唯一入口** `bridge.resumeSession(sessionId, {confirm, choice, reason, by})`：顺序固定为 ① `stepResume`（放门 + 结算请求级 hold + 置 bypass）→ ② `pauseGate.resume`（`confirm`/`choice` 原样透传），合并返回 `{step, pause, needConfirmation, resumed}`。**不吞 `needConfirmation`**：需要确认时暂停快照原样保留、`resumed=false`。
+- **四处收敛**：`/resume`、`/guard resume`、RPC `resume` / `stepResume` 全部改走它；`resumeForce` 保留一个 release 周期的旧隐式 `confirm:true` 语义（rc 后续删除）。`gate.resume` 的 `confirm` 缺省改为 **false**（与命令一致），不再硬编码 true。
+- **UI 确认面**：`needConfirmation === true` 时按钮下方就地展开三选一——**重新执行（confirm+rerun）/ 跳过（confirm+skip）/ 保持暂停**；仅 `resumed === true` 才做乐观更新。绝不隐式确认：重新执行可能已部分执行的工具必须是一次明示选择。
+- **状态投影补齐**：`bridge.state().pausedAny` 纳入 **turn 级真暂停**（`pausedState.paused`），新增 `pausedTurn` 字段；`readPauseState()` 认 `paused.turn` / `state.pausedTurn`。此前真暂停时按钮仍显示「暂停会话」，用户根本点不到恢复入口——这是本次事故的直接成因。
+- **SSE 增 `pause` 事件**：`pauseGate` 在 `markPaused` / `clearPaused` 时经 `onChange` 推送，连接建立即给一份快照；client 与 `step` 推送同权合并。此前 pauseGate 暂停/恢复只能靠 10s 轮询收敛（点完要等一整轮才变字，体感像「没反应」）。
+- **新增 `tests/resume-equivalence.test.mjs`**：5 种暂停来源（force+中断工具 / safe+延迟工具 / 仅 step 门 / 仅请求级 hold / 未暂停）× 3 条入口 × {未确认, 已确认} 共 19 例，失败信息直接指名**是哪条入口**不一致；另含「未确认不清快照」「skip 原样透传」「step 门与请求级 hold 同时结算」等不变量。
+- 按钮文案搬进 10 语字典（`pause.*`，19 键）；`tests/pause-button-text.test.mjs` 增「10 语键集与 zh 完全一致」断言。
+
+## 4.6.0-rc.1
 
 **暂停资源范围补齐（P0）：暂停会话时一并停其后台任务与子会话，并按四态如实上报。**
 

@@ -88,7 +88,9 @@
     "pretest": "pnpm run build:host",
     "prepack": "pnpm run build",
     "lint": "eslint src tests --ext .ts,.tsx,.js,.mjs",
-    "test": "node --test \"tests/*.test.mjs\""
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check:version": "node scripts/star-version.mjs --check",
+    "prebuild": "node scripts/star-version.mjs"
   },
   "engines": {
     "node": ">=20",

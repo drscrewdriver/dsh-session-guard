@@ -106,36 +106,49 @@ export interface SettingsCardInjected {
 
 export type SettingsCardProps = SettingsCardInjected
 
-/** 卡片样式，注入一次（保持 bundle CSS-free）。 */
+/**
+ * 卡片样式，注入一次（保持 bundle CSS-free）。
+ *
+ * 度量口径不是自创的：开关取 `ui-primitives` Switch 的 36×20 轨道 / 16px 拇指 /
+ * brand-primary 选中态；文本与下拉取官方设置字段（settings-form 的
+ * fields.module.css）的 34px 高、0.5px border-l4、bg-layer-3 底、radius-md 圆角。
+ *
+ * 注释不要写进模板串：locale 棘轮把模板字面量整块当一处 UI 文案统计。
+ */
 const CARD_CSS = `
-.sgCard{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-3);border-radius:12px;list-style:none;transition:border-color .16s,background .16s}
+.sgCard{border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-3);border-radius:var(--dsw-radius-lg,16px);list-style:none;transition:border-color .16s,background .16s}
 .sgCard:hover{border-color:var(--dsw-alias-label-dimmed)}
 .sgCard-open{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-label-dimmed)}
-.sgCardHeader{appearance:none;width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;background:transparent;border:0;border-radius:12px;align-items:center;gap:12px;padding:14px 16px;display:flex}
+.sgCardHeader{appearance:none;width:100%;font:inherit;color:inherit;text-align:left;cursor:pointer;background:transparent;border:0;border-radius:var(--dsw-radius-lg,16px);align-items:center;gap:12px;padding:14px 16px;display:flex}
+.sgCardHeader:focus-visible{outline:none;background:var(--dsw-alias-interactive-bg-hover)}
 .sgCardHeadtext{flex-direction:column;flex:1;gap:4px;min-width:0;display:flex}
 .sgCardName{color:var(--dsw-alias-label-primary);font-size:15px;font-weight:600;line-height:1.4}
 .sgCardDesc{color:var(--dsw-alias-label-tertiary);font-size:13px;line-height:1.5}
 .sgCardChevron{color:var(--dsw-alias-label-tertiary);flex:none;transition:transform .16s}
 .sgCardChevron-open{transform:rotate(180deg)}
-.sgCardBody{border-top:1px solid var(--dsw-alias-border-l2);margin:0 16px;padding:4px 0 12px}
-.sgRow{border-bottom:1px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:16px 0;display:flex}
+.sgCardBody{border-top:.5px solid var(--dsw-alias-border-l2);margin:0 16px;padding:4px 0 12px}
+.sgRow{border-bottom:.5px solid var(--dsw-alias-border-l2);align-items:center;gap:8px;padding:12px 0;display:flex}
 .sgRow:last-child{border-bottom:0}
-.sgRowText{flex-direction:column;flex:1;gap:4px;min-width:0;padding-right:48px;display:flex}
+.sgRowText{flex-direction:column;flex:1;gap:2px;min-width:0;padding-right:48px;display:flex}
 .sgRowText-wide{padding-right:0}
-.sgTitle{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:400;line-height:22px}
-.sgDesc{color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:18px}
-.sgSwitch{position:relative;width:40px;height:22px;flex:none}
+.sgTitle{color:var(--dsw-alias-label-primary);font-size:13px;font-weight:500;line-height:1.5}
+.sgDesc{color:var(--dsw-alias-label-tertiary);font-size:12px;font-weight:400;line-height:1.5}
+.sgSwitch{position:relative;width:36px;height:20px;flex:none}
 .sgSwitch>input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
 .sgSwitch>input:disabled{cursor:not-allowed}
-.sgSwitchTrack{position:absolute;inset:0;border-radius:22px;background:var(--dsw-alias-interactive-bg-hover);transition:background .16s}
-.sgSwitch>input:checked+.sgSwitchTrack{background:var(--dsw-alias-button-primary-fill)}
-.sgSwitchThumb{position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .16s}
-.sgSwitch>input:checked~.sgSwitchThumb{transform:translateX(18px)}
-.sgInput{appearance:none;min-width:0;width:100%;font:inherit;font-size:13px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:7px 10px;margin-top:8px}
-.sgInput:disabled{opacity:.6;cursor:not-allowed}
-.sgSelect{appearance:none;font:inherit;font-size:13px;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:7px 10px;min-width:160px;flex:none}
-.sgSelect:disabled{opacity:.6;cursor:not-allowed}
-.sgHint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:18px;margin:6px 0 0}
+.sgSwitchTrack{position:absolute;inset:0;border-radius:999px;background:var(--dsw-alias-border-l3);transition:background .16s}
+.sgSwitch>input:checked+.sgSwitchTrack{background:var(--dsw-alias-brand-primary,var(--dsw-alias-button-primary-fill))}
+.sgSwitchThumb{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--dsw-alias-label-primary-foreground,#fff);box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .16s}
+.sgSwitch>input:checked~.sgSwitchThumb{transform:translateX(16px)}
+.sgSwitch>input:focus-visible~.sgSwitchTrack{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+.sgControl{box-sizing:border-box;appearance:none;min-width:0;width:100%;height:34px;padding:0 12px;margin-top:8px;font:inherit;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-3);border:.5px solid var(--dsw-alias-border-l4);border-radius:var(--dsw-radius-md,12px);transition:border-color .16s,background .16s}
+.sgControl:focus-visible{outline:none;border-color:var(--dsw-alias-state-business-primary)}
+.sgControl:disabled{color:var(--dsw-alias-label-tertiary);cursor:default;opacity:.6}
+@media (hover:hover){.sgControl:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)}}
+.sgSelectWrap{position:relative;display:block;margin-top:8px}
+.sgSelectWrap>.sgControl{margin-top:0;padding-right:34px;text-overflow:ellipsis;cursor:pointer}
+.sgSelectChevron{position:absolute;top:50%;right:10px;transform:translateY(-50%);display:flex;color:var(--dsw-alias-label-tertiary);pointer-events:none}
+.sgHint{color:var(--dsw-alias-label-tertiary);font-size:12px;line-height:1.5;margin:6px 0 0}
 .sgReadonly{color:var(--dsw-alias-label-tertiary);font-size:12px;margin:8px 0 0}
 `
 
@@ -199,7 +212,7 @@ function TextRow(props: {
         <div className="sgTitle">{label}</div>
         {description !== undefined && <div className="sgDesc">{description}</div>}
         <input
-          className="sgInput"
+          className="sgControl sgInput"
           type="text"
           value={draft}
           placeholder={placeholder}
@@ -233,7 +246,7 @@ function ListRow(props: {
         <div className="sgTitle">{label}</div>
         {description !== undefined && <div className="sgDesc">{description}</div>}
         <input
-          className="sgInput"
+          className="sgControl sgInput"
           type="text"
           value={draft}
           placeholder={placeholder}
@@ -252,7 +265,13 @@ function ListRow(props: {
   )
 }
 
-/** 一行下拉选择。 */
+/**
+ * 一行下拉选择。
+ *
+ * 与 TextRow/ListRow 同一节奏：标签与说明在上、控件独占一行。旧版把
+ * `<select>` 放在标签行右侧（`appearance:none` 又抹掉系统箭头），渲染出来
+ * 像一个没有下拉指示的输入框，且与上下两行控件宽度对不齐。
+ */
 function SelectRow<T extends string>(props: {
   label: string
   description?: string
@@ -264,22 +283,29 @@ function SelectRow<T extends string>(props: {
   const { label, description, value, options, disabled, onChange } = props
   return (
     <div className="sgRow">
-      <div className="sgRowText">
+      <div className="sgRowText sgRowText-wide">
         <div className="sgTitle">{label}</div>
         {description !== undefined && <div className="sgDesc">{description}</div>}
+        <span className="sgSelectWrap">
+          <select
+            className="sgControl sgSelect"
+            value={value}
+            disabled={disabled}
+            onChange={(e) => onChange(e.currentTarget.value as T)}
+          >
+            {options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          <span className="sgSelectChevron" aria-hidden="true">
+            <svg viewBox="0 0 12 12" width={12} height={12} fill="none">
+              <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        </span>
       </div>
-      <select
-        className="sgSelect"
-        value={value}
-        disabled={disabled}
-        onChange={(e) => onChange(e.currentTarget.value as T)}
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </select>
     </div>
   )
 }

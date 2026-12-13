@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.7.3 (2026-12-09)
+
+**设置卡样式对齐宿主设置表单（纯视觉，无配置语义变化）。**
+
+- 下拉控件不再抹掉箭头：`<select>` 从标签行右侧移到标签下方独占一行，并补 12px chevron，和文本行同一节奏；旧版 `appearance:none` 后没有替代指示，看起来像普通输入框。
+- 文本/下拉控件统一为官方设置字段度量（`fields.module.css`）：34px 高、`0.5px var(--dsw-alias-border-l4)` 边、`bg-layer-3` 底、`--dsw-radius-md` 圆角，并补 `:focus-visible` 与 hover 态。
+- 开关对齐 `ui-primitives` Switch：36×20 轨道、16px 拇指、`translateX(16px)`、选中态 `--dsw-alias-brand-primary`，补键盘焦点环。
+- 行距与字重对齐宿主表单：标签 13px/500、说明 12px/1.5、行内边距 12px、分隔线 0.5px；卡片圆角改用 `--dsw-radius-lg` 令牌。
+
 ## 4.7.0
 
 **TypeScript 全量化：host 半 24 个模块 + client 半 13 个全部 strict TS，构建产物仍为入库的 `lib/`。**

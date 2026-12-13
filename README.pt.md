@@ -58,7 +58,7 @@
 >
 > **Identidade desta linha**: branch `compat/0.2.0`, número de versão npm **`4.0.0`** (semver), dist-tag **`dsh-0.2.0`**.
 > Os `engines.dsh` do `package.json` e do `dsh.plugin.json` e os quatro pares ```deepseek-ai/dsh-client-*`
-> são unificados em `>=0.1.0-rc.2 <0.3.0-0`; o limite inferior do par ```deepseek-ai/cordis` se alinha ao `^4.0.4` da linha do host.
+> são unificados em `>=0.1.0-rc.2 <0.4.0-0`; o limite inferior do par ```deepseek-ai/cordis` se alinha ao `^4.0.4` da linha do host.
 > Historicamente o README usou «2.x / 3.x» como **apelidos de linha**: era uma costume narrativa, **não números de versão
 > baixáveis do registro** — guie-se sempre pelas versões npm `0.3.1` (linha 0.1.2), `3.0.0`/`3.0.1` (linha 0.1.5),
 > `3.2.4` (linha 0.1.7) e `4.0.0` (linha 0.2.0).

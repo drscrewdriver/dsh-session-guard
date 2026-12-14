@@ -250,7 +250,7 @@
       "rcVersion": "4.7.23-rc.1",
       "type": "B",
       "published": {
-        "rc": false,
+        "rc": true,
         "release": false
       }
     },

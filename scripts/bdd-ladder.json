@@ -406,7 +406,7 @@
       "rcVersion": "4.7.36-rc.1",
       "type": "B",
       "published": {
-        "rc": false,
+        "rc": true,
         "release": false
       }
     },

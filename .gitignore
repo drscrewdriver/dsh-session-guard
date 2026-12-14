@@ -12,3 +12,4 @@ _wt-audit/
 
 # debug scratch
 tmp/
+.local/

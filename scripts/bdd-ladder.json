@@ -430,7 +430,7 @@
       "rcVersion": "4.7.38-rc.1",
       "type": "B",
       "published": {
-        "rc": false,
+        "rc": true,
         "release": false
       }
     },

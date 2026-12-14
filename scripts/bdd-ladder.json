@@ -130,7 +130,7 @@
       "rcVersion": "4.7.13-rc.1",
       "type": "B",
       "published": {
-        "rc": false,
+        "rc": true,
         "release": false
       }
     },

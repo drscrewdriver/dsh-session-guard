@@ -67,7 +67,8 @@
     "CHANGELOG.es.md",
     "CHANGELOG.pt.md",
     "locale",
-    "LICENSE"
+    "LICENSE",
+    "bdd"
   ],
   "dsh": {
     "client": {
@@ -88,9 +89,12 @@
     "pretest": "pnpm run build:host",
     "prepack": "pnpm run build",
     "lint": "eslint src tests --ext .ts,.tsx,.js,.mjs",
-    "test": "node --test \"tests/*.test.mjs\"",
+    "test": "node --test \"tests/*.test.mjs\" && node scripts/check-bdd-anchors.mjs",
     "check:version": "node scripts/star-version.mjs --check",
-    "prebuild": "node scripts/star-version.mjs"
+    "prebuild": "node scripts/star-version.mjs",
+    "bdd:gen": "node scripts/gen-bdd-shadow.mjs --write",
+    "bdd:check": "node scripts/gen-bdd-shadow.mjs --check",
+    "test:shadow": "node scripts/test-shadow.mjs --check"
   },
   "engines": {
     "node": ">=20",

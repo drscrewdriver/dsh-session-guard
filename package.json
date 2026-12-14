@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-guard",
-  "version": "4.7.18-rc.1",
+  "version": "4.7.18",
   "publishConfig": {
     "registry": "https://registry.npmjs.org",
     "tag": "latest"

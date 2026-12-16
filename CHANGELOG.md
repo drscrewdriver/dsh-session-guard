@@ -1,5 +1,9 @@
 # Changelog
 
+## 4.7.42 — 2026-12-16
+
+- 宿主 0.3.0-rc.2：4 条 host peer 枚举尾部补 `0.3.0-rc.2`（dsh-client-locale、dsh-client-ui-renderer、dsh-client-ui-settings、dsh-client-ui-slots）。
+
 ## 4.7.41 — 2026-12-13
 
 - 依赖上界放开：engines.dsh 抬到 <0.4.0-0（宿主 0.3.0-rc.1 可直接装载）。

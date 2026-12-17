@@ -7,7 +7,7 @@
  * - 超限 → 转 PeakDeferredError
  * - error 模式 → 抛 PEAK_DEFERRED + 调 gate.stopNextTurn + 记延后
  * - deferredResume=false → 两种模式都不自动续跑
- * - providerGuard=false / guardSubagents=false / 无 agent.id → 放行
+ * - providerGuard=false（纯时间判定，全部拦）/ guardSubagents=false / 无 agent.id → 放行
  * - 互斥：hold 路径 gate.stopNextTurn 调用 0 次
  * - disposer → 挂起 promise 全部 reject
  * - 覆盖缺口：tick 已入峰后新会话发请求 → 被 hold
@@ -39,7 +39,7 @@ const BASE_CFG = {
 
 const silent = { info() {}, warn() {}, error() {} }
 
-function harness({ cfg = {}, agents, classify, now = PEAK_NOW, isRoot, isBypassed } = {}) {
+function harness({ cfg = {}, agents, classify, now = PEAK_NOW, isRoot, isBypassed, onPeakPause } = {}) {
   let listener = null
   const ctx = {
     on: (name, fn) => {
@@ -68,6 +68,7 @@ function harness({ cfg = {}, agents, classify, now = PEAK_NOW, isRoot, isBypasse
     clock: now,
     isRoot,
     isBypassed,
+    onPeakPause,
   })
   const off = guard.install()
   return {
@@ -193,12 +194,24 @@ test('gate 缺失时 error 模式仍能抛错（不因门控缺失而崩）', as
   await assert.rejects(listener(PAYLOAD, async () => CONFIG), (e) => e.code === PEAK_DEFERRED_CODE)
 })
 
+test('error 模式：调 stopNextTurn 后回调 onPeakPause（退峰可自动恢复）', async () => {
+  const paused = []
+  const h = harness({ cfg: { deferredMode: 'error' }, onPeakPause: (id) => paused.push(id) })
+  await assert.rejects(h.call(PAYLOAD), (e) => e.code === PEAK_DEFERRED_CODE)
+  assert.deepEqual(paused, ['s1'])
+  assert.equal(h.gateCalls.length, 1)
+})
+
 // ── task_13：开关与子代理分支 ──
 
-test('providerGuard=false → 完全退回纯时间判定（不判定 provider）', async () => {
+test('providerGuard=false → 纯时间判定：不区分 provider，高峰一律拦（hold）', async () => {
   const h = harness({ cfg: { providerGuard: false } })
-  assert.equal(await h.call(PAYLOAD), CONFIG)
-  assert.equal(h.deferrals.size(), 0)
+  const localCfg = { provider: 'local-35b', model: 'q' }
+  const p = h.call(PAYLOAD, localCfg)
+  await assertPending(p)
+  assert.equal(h.deferrals.has('s1'), true, 'providerGuard 关闭 = 所有源都按时间拦')
+  h.deferrals.releaseAll('off-peak')
+  assert.equal(await p, localCfg)
 })
 
 test('guardSubagents=false → 非 root agent 直接放行；root 仍拦', async () => {

@@ -5,6 +5,8 @@
  * 而不是用户配置的本地时区。用硬编码 BILLING_TIMEZONE = 'Asia/Shanghai'。
  *
  * 周末判定基于用户配置时区（settings.timezone），因为"周末"是用户本地概念。
+ * 但官方峰谷口径是「北京时间周一至周五、不含中国法定节假日」，所以北京时间
+ * 的休息日（周末/法定假）同样全天非峰——用户时区与北京时区日期错位时不能误暂停。
  *
  * 修正表（settings.holidayMap，holiday-cn 语义）存在时，"周末"升级为
  * "休息日"：法定节假日（含落在工作日的）视同周末；调休补班周末
@@ -127,8 +129,9 @@ export function isInPeak(wc: WallClock, windows: PeakWindow[]): boolean {
 /**
  * 主判定：此刻是否应触发高峰暂停。
  *
- * - 周末/休息日判定：使用 settings.timezone（用户本地时区），周末是用户本地概念；
- *   holidayMap 存在时升级为修正表语义（法定假=休，调休补班周末=工作）；
+ * - 周末/休息日判定：settings.timezone（用户本地时区）+ 北京时间双口径
+ *   （weekendMode 开启时任一为休息日即不暂停）；holidayMap 存在时升级为修正表语义
+ *   （法定假=休，调休补班周末=工作）；
  * - 峰谷判定：固定使用 BILLING_TIMEZONE（北京时间），与 DeepSeek 官方计费一致。
  *
  * @param {object} settings { enabled, weekendMode, timezone, peakWindows, holidayMap? }
@@ -145,6 +148,11 @@ export function shouldPause(settings: TimeSettings | null | undefined, date: Dat
   }
   // 峰谷判定：固定北京时间（DeepSeek 官方计费基准）
   const wcBilling = wallClock(BILLING_TIMEZONE, date)
+  // 官方口径：北京时间的周末/法定假全天谷价。用户本地是工作日、北京已是休息日
+  //（欧美时区的傍晚/清晨）时不能按分钟误判成高峰。
+  if (settings.weekendMode === true && isRestForSettings(settings, wcBilling)) {
+    return { pause: false, reason: 'weekend' }
+  }
   if (isInPeak(wcBilling, settings.peakWindows || [])) {
     return { pause: true, reason: 'peak' }
   }
@@ -209,6 +217,14 @@ function nextOffPeakInstant(settings: TimeSettings, date: Date): number | null {
       const ymd = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`
       if (!isRestDay(settings.holidayMap, ymd, day.getUTCDay())) continue
       candidates.push(localMidnight(settings.timezone, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()))
+      break
+    }
+    // 北京时区的下一个休息日（官方口径，周末/法定假全天谷价）：窗口跨进北京休息日时取更早者。
+    for (let k = 1; k <= 14; k++) {
+      const day = new Date(Date.UTC(wcBilling.year, wcBilling.month - 1, wcBilling.day + k))
+      const ymd = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`
+      if (!isRestDay(settings.holidayMap, ymd, day.getUTCDay())) continue
+      candidates.push(localMidnight(BILLING_TIMEZONE, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()))
       break
     }
   }

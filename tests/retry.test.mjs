@@ -8,8 +8,11 @@ import {
   isTransientFailure,
   isPeakDeferredFailure,
   effectiveCooldown,
+  cooldownRemaining,
+  retryGatesOpen,
   shouldRetry,
   freshRetryState,
+  createRetry,
   DEFAULT_RETRY,
   PEAK_DEFERRED_CODE,
 } from '../lib/retry.js'
@@ -100,4 +103,92 @@ test('哨兵必须是精确前缀：相似但不含冒号前缀的文案不误�
   assert.equal(isPeakDeferredFailure({ message: 'some PEAK_DEFERRED: in the middle' }), false)
   assert.equal(isPeakDeferredFailure({}), false)
   assert.equal(isPeakDeferredFailure(undefined), false)
+})
+
+// ── 冷却重排（快速失败不再永久丢重试） ──
+
+test('cooldownRemaining / retryGatesOpen：冷却与门禁分离', () => {
+  const now = 1_000_000
+  const s = { ...freshRetryState(), consecutive: 1, lastAttemptAt: now - 1000 }
+  assert.equal(cooldownRemaining(s, CFG, now), CFG.retryCooldownMs * 2 - 1000)
+  assert.equal(retryGatesOpen(s, CFG, false), true)
+  assert.equal(shouldRetry(s, CFG, false, now), false)
+  assert.equal(retryGatesOpen({ ...s, pending: true }, CFG, false), false)
+  assert.equal(retryGatesOpen(s, CFG, true), false)
+  assert.equal(retryGatesOpen({ ...s, consecutive: CFG.retryMaxConsecutive }, CFG, false), false)
+  assert.equal(retryGatesOpen(s, { ...CFG, retryEnabled: false }, false), false)
+})
+
+const settle = (ms) => new Promise((r) => setTimeout(r, ms))
+const TRANSIENT_END = { reason: { kind: 'error', error: { code: 'OVERLOADED', message: 'busy' } } }
+
+function retryHarness({ cfg = {} } = {}) {
+  const sent = []
+  const ctx = {
+    agents: new Map([['s1', { status: 'idle', followup: (m) => sent.push(m) }]]),
+    logger: { info: () => {}, warn: () => {} },
+    on: () => () => {},
+  }
+  let current = {
+    ...DEFAULT_RETRY,
+    retryEnabled: true,
+    retryGraceMs: 5,
+    retryCooldownMs: 60,
+    retryBackoffFactor: 1,
+    retryBackoffMaxMs: 60,
+    retryMaxConsecutive: 3,
+    retryPauseWhenOffline: false,
+    ...cfg,
+  }
+  const retry = createRetry({ ctx, getSettings: () => current, isFrozen: () => false, probe: async () => true })
+  const emit = (type, data) => retry.onEvent({ id: 's1' }, { type, data })
+  return {
+    retry,
+    sent,
+    emit,
+    setCfg: (patch) => { current = { ...current, ...patch } },
+    state: () => retry.state('s1'),
+  }
+}
+
+test('冷却期内再次失败 → 排到冷却结束再试，3 次连续上限能用满', async () => {
+  const h = retryHarness()
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(30)
+  assert.equal(h.sent.length, 1)
+  assert.equal(h.state().consecutive, 1)
+  // 重试回合 30ms 内又失败（< 冷却 60ms）：旧逻辑在 turn/end 当时直接丢弃，永远不再排
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(20)
+  assert.equal(h.sent.length, 1, '冷却未到不得立刻发')
+  await settle(60)
+  assert.equal(h.sent.length, 2, '冷却结束后应发第 2 次')
+  assert.equal(h.state().consecutive, 2)
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(90)
+  assert.equal(h.sent.length, 3, '第 3 次重试应能用上')
+  assert.equal(h.state().consecutive, 3)
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(90)
+  assert.equal(h.sent.length, 3, '到达连续上限后不再重试')
+})
+
+test('冷却排期的重试在用户介入时被取消（不出现幽灵重试）', async () => {
+  const h = retryHarness()
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(30)
+  assert.equal(h.sent.length, 1)
+  h.emit('turn/end', TRANSIENT_END) // 排到冷却结束
+  h.emit('user/message', { source: { kind: 'user' }, content: [] }) // 用户介入
+  await settle(90)
+  assert.equal(h.sent.length, 1, '用户已介入，冷却到点也不得再发')
+})
+
+test('到点复核读实时配置（retryText 热改生效）', async () => {
+  const h = retryHarness()
+  h.emit('turn/end', TRANSIENT_END)
+  h.setCfg({ retryText: '新的重试文案' })
+  await settle(30)
+  assert.equal(h.sent.length, 1)
+  assert.equal(h.sent[0].content[0].text, '新的重试文案')
 })

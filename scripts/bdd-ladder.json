@@ -5,8 +5,8 @@
   "package": "dsh-session-guard",
   "baseVersion": "4.7.4",
   "from": "4.7.5",
-  "to": "4.7.41",
-  "totalSlices": 37,
+  "to": "4.7.43",
+  "totalSlices": 38,
   "versionFiles": [
     "package.json",
     "dsh.plugin.json",
@@ -469,9 +469,24 @@
         "rc": true,
         "release": true
       }
+    },
+    {
+      "index": 38,
+      "src": "src/hold-notice.ts",
+      "mirror": "bdd/hold-notice.feature",
+      "version": "4.7.43",
+      "rcVersion": "4.7.43-rc.1",
+      "type": "B",
+      "published": {
+        "rc": false,
+        "release": false
+      }
     }
   ],
   "versionMentions": [
     "CHANGELOG.md"
+  ],
+  "skippedVersions": [
+    "4.7.42"
   ]
 }

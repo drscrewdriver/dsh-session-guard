@@ -5,7 +5,7 @@
 # @bdd-anchor: NS
 # @bdd-anchor: DEFAULT_SETTINGS
 # @bdd-anchor: apply
-# @bdd-hash: 3e8f275e8dd7
+# @bdd-hash: f701e25be4b3
 
 Feature: index
   作为本仓维护者

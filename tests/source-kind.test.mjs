@@ -46,3 +46,15 @@ test('pause-gate.js：followup 使用 plugin:${pluginId} + form:instructions', (
   assert.match(code, /kind: `plugin:\$\{pluginId\}`/)
   assert.doesNotMatch(code, /kind: 'plugin'/)
 })
+test('index.ts：onHold 走 hold-notice，不再内联 legacy kind', () => {
+  const code = src('index.js')
+  assert.match(code, /buildHoldNoticeMessage\(info\)/)
+  assert.doesNotMatch(code, /kind:\s*['"]plugin['"]/)
+})
+
+test('hold-notice.ts：source 使用 plugin:session-guard + form:notice', () => {
+  const code = src('hold-notice.js')
+  assert.match(code, /kind: 'plugin:session-guard'/)
+  assert.match(code, /form: 'notice'/)
+  assert.doesNotMatch(code, /kind:\s*['"]plugin['"]/)
+})

@@ -24,6 +24,7 @@ import { createPauseStore } from './pause-store.js'
 import { createPauseGate } from './pause-gate.js'
 import type { PauseGate, PauseOpts } from './pause-gate.js'
 import type { HoldInfo } from './step-gate.js'
+import { buildHoldNoticeMessage } from './hold-notice.js'
 import type { HostHttpReq, HostHttpRes, HostSession, SessionEvent } from './types/host.js'
 import type { Deferrals } from './deferrals.js'
 import type { RetryDeps } from './retry.js'
@@ -246,17 +247,7 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
         if (notifiedHolds.has(key)) return
         notifiedHolds.add(key)
         if (notifiedHolds.size > 200) notifiedHolds.clear()
-        const reason = info && info.manual
-          ? '手动暂停'
-          : (info && info.why === 'peak' ? '高峰拦截' : `门控(${(info && info.why) || 'hold'})`)
-        const text = `⏳ session-guard：${reason} — 本回合已在 step 边界挂起`
-          + `（step ${(info && info.step) || '?'}）。/guard status 查看，/guard resume 继续。`
-        session.append('user/message', {
-          id: `guard-${(info && info.since) || Date.now()}`,
-          role: 'user',
-          content: [{ type: 'text', text }],
-          source: { kind: 'plugin', name: 'session-guard' },
-        }, { surfaceOp: 'append' })
+        session.append('user/message', buildHoldNoticeMessage(info), { surfaceOp: 'append' })
       } catch (e) {
         ctx.logger?.warn?.(`session-guard: tui notice failed: ${String((e as Error)?.message || e)}`)
       }

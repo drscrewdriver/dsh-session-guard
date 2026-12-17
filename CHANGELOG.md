@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- step 边界拉门通知的 `source.kind` 改为 producer-owned `plugin:session-guard`（附 `form: 'notice'`），不再写入宿主 v4 拒绝的裸 `plugin`；通知构造抽到 `src/hold-notice.ts`，`index.ts` 的 `onHold` 统一调用。
+
 ## 4.7.42 — 2026-12-16
 
 - 宿主 0.3.0-rc.2：4 条 host peer 枚举尾部补 `0.3.0-rc.2`（dsh-client-locale、dsh-client-ui-renderer、dsh-client-ui-settings、dsh-client-ui-slots）。

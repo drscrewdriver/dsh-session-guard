@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createStepGate } from '../lib/step-gate.js'
+import { buildHoldNoticeMessage } from '../lib/hold-notice.js'
 
 function makeGate() {
   return createStepGate({
@@ -12,14 +13,7 @@ function makeGate() {
     isRootAgent: () => true,
     logger: { warn() {}, error() {}, info() {} },
     onHold: (sessionId, agent, info) => {
-      const reason = info.manual ? '手动暂停' : (info.why === 'peak' ? '高峰拦截' : `门控(${info.why})`)
-      const text = `⏳ session-guard：${reason} — 本回合已在 step 边界挂起（step ${info.step || '?'}）`
-      agent.session.append('user/message', {
-        id: `guard-${info.since}`,
-        role: 'user',
-        content: [{ type: 'text', text }],
-        source: { kind: 'plugin', name: 'session-guard' },
-      }, { surfaceOp: 'append' })
+      agent.session.append('user/message', buildHoldNoticeMessage(info), { surfaceOp: 'append' })
     },
   })
 }
@@ -43,8 +37,9 @@ test('step 抬门时追加 plugin 源 user/message（TUI 一行反馈）', async
   const holding = gate.hold({ agent, step: 2, turn: 3, signal: null }, () => { released = true; return Promise.resolve({ kind: 'enter', messages: [] }) })
   assert.equal(appended.length, 1, '拉门应立即追加一条消息')
   assert.equal(appended[0].event, 'user/message')
-  assert.equal(appended[0].message.source.kind, 'plugin')
-  assert.equal(appended[0].message.source.name, 'session-guard')
+  assert.equal(appended[0].message.source.kind, 'plugin:session-guard')
+  assert.equal(appended[0].message.source.form, 'notice')
+  assert.equal(appended[0].opts.surfaceOp, 'append')
   assert.ok(String(appended[0].message.content[0].text).includes('手动暂停'))
   gate.release('s1', 'test')
   await holding
@@ -60,4 +55,19 @@ test('同一门控不会重复追加（onHold 去重由调用方负责，这里�
   assert.equal(appended.length, 1)
   gate.release('s2', 'test')
   await holding
+})
+test('buildHoldNoticeMessage：producer-owned kind 与文案分支', async () => {
+  const { buildHoldNoticeMessage: build } = await import('../lib/hold-notice.js')
+  const manual = build({ why: 'step', step: 2, turn: 1, manual: true, since: 123 })
+  assert.equal(manual.id, 'guard-123')
+  assert.equal(manual.role, 'user')
+  assert.equal(manual.source.kind, 'plugin:session-guard')
+  assert.equal(manual.source.form, 'notice')
+  assert.match(manual.content[0].text, /手动暂停/)
+  assert.match(manual.content[0].text, /step 2/)
+  const peak = build({ why: 'peak', step: 0, turn: 0, manual: false, since: 0 })
+  assert.match(peak.content[0].text, /高峰拦截/)
+  assert.match(peak.content[0].text, /step \?/)
+  const gate = build({ why: 'auto', step: 5, turn: 0, manual: false, since: 0 })
+  assert.match(gate.content[0].text, /门控\(auto\)/)
 })

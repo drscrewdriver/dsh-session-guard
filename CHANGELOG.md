@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 4.7.43-rc.1 — 2026-12-18
 
 ### Fixed
 

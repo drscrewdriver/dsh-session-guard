@@ -7,7 +7,7 @@
  *
  * 判定顺序（**必须先 await next()**，见 findings F2：`installModelSelection` 会在
  * waterfall 内把 provider/model 覆盖成用户在 UI 选的值）：
- *   1. `providerGuard !== true` → 原样放行（退回现有纯时间判定）
+ *   1. `providerGuard !== true` → 纯时间判定：不区分 provider，高峰一律拦
  *   2. 非 root agent 且 `guardSubagents === false` → 放行
  *   3. 非高峰（含周末 / disabled）→ 放行
  *   4. 目标 provider 非官方 → 放行（本地/第三方源照常跑）
@@ -42,6 +42,8 @@ export interface RequestGuardDeps {
   isRoot?: (agent: unknown) => boolean
   scheduleRelease?: (ms?: number) => void
   isBypassed?: (sessionId: string) => boolean
+  /** error 路径调 stopNextTurn 暂停会话后回调（wiring 用来记入 pausedByPeak，退峰可自动恢复）。 */
+  onPeakPause?: (sessionId: string) => void
 }
 
 /** 同步决策结果。 */
@@ -106,6 +108,7 @@ export function createRequestGuard({
   scheduleRelease,
   /** v4.2.11（issue #3）：读「本峰内用户是否已手动放行该会话」；缺省恒 false。 */
   isBypassed = () => false,
+  onPeakPause,
 }: RequestGuardDeps): RequestGuard {
   const rootCheck = isRoot ?? makeIsRoot(ctx)
   const counters = { pass: 0, hold: 0, error: 0, skippedSubagent: 0, failOpen: 0 }
@@ -127,7 +130,6 @@ export function createRequestGuard({
   /** 同步决策：pass / error / hold。 */
   function decide(payload: unknown, config: unknown): Decision {
     const cfg = readCfg()
-    if (cfg.providerGuard !== true) return { action: 'pass', why: 'provider-guard-off' }
 
     const agent = (payload as { agent?: { id?: unknown } } | null | undefined)?.agent
     const sessionId = String((agent && agent.id) ?? '')
@@ -159,7 +161,10 @@ export function createRequestGuard({
       return { action: 'pass', why: 'bypassed' }
     }
 
-    const cls = directory.classify((config as { provider?: unknown } | null | undefined)?.provider)
+    // providerGuard 关闭 = 纯时间判定：不区分 provider，峰时一律拦（与 settings 注释 / step 门一致）。
+    const cls = cfg.providerGuard === true
+      ? directory.classify((config as { provider?: unknown } | null | undefined)?.provider)
+      : { official: true, matchedBy: 'provider-guard-off' }
     if (!cls.official) {
       logger?.info?.(`[session-guard] peak but target "${String((config as { provider?: unknown } | null | undefined)?.provider)}" is not official (matchedBy=${cls.matchedBy}) — pass`)
       return { action: 'pass', why: 'not-official' }
@@ -197,6 +202,9 @@ export function createRequestGuard({
     if (gate && typeof gate.stopNextTurn === 'function') {
       try {
         const r = gate.stopNextTurn(sessionId, { mode: cfg.pauseMode, reason: cfg.pauseReason })
+        try {
+          onPeakPause?.(sessionId)
+        } catch { /* 标记失败不影响主流程 */ }
         const thenable = r as { then?: unknown } | null | undefined
         if (thenable && typeof thenable.then === 'function') {
           ;(thenable as Promise<unknown>).then(undefined, (e: unknown) =>

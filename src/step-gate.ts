@@ -113,6 +113,8 @@ export interface StepGateDeps {
   unrefTimers?: boolean
   onChange?: (sessionId: string, state: StepState) => void
   onHold?: (sessionId: string, agent: unknown, info: HoldInfo) => void
+  /** 峰时挂起的门超时升级为 turn 级暂停后回调（wiring 用来记入 pausedByPeak，退峰可自动恢复）。 */
+  onEscalate?: (sessionId: string) => void
 }
 
 /** step 门控对外面。 */
@@ -121,7 +123,7 @@ export interface StepGate {
   release(sessionId: string, reason?: string): ReleaseResult
   releaseAll(reason?: string): string[]
   requestPause(sessionId: string): { requested: boolean; held: boolean }
-  escalate(sessionId: string): void
+  escalate(sessionId: string, manual?: boolean): void
   markBypass(sessionId: string): void
   clearBypass(sessionId: string): void
   clearAllBypass(): void
@@ -217,6 +219,7 @@ export function createStepGate({
   unrefTimers = true,
   onChange,
   onHold,
+  onEscalate,
 }: StepGateDeps = {}): StepGate {
   const holds = new Map<string, HoldEntry>()
   /** 本峰内被用户手动跳过的会话 */
@@ -334,9 +337,18 @@ export function createStepGate({
   }
 
   /** 超时：释放 + 升级为 turn 级 force 暂停（F8）。 */
-  function escalate(sessionId: string): void {
+  function escalate(sessionId: string, manual: boolean = false): void {
     const id = String(sessionId)
     release(id, 'timeout')
+    // 峰时拉起的门升级出来的暂停属于「因峰而停」：标记后给退峰自动恢复用。
+    // 用户手动暂停（manual）升级的不标，退峰不碰。
+    if (!manual) {
+      try {
+        onEscalate?.(id)
+      } catch (e) {
+        warn(`step gate onEscalate failed for ${id}: ${String((e as Error)?.message || e)}`)
+      }
+    }
     if (!pauseGate || typeof pauseGate.pause !== 'function') return
     try {
       const r = pauseGate.pause(id, { mode: 'force', reason: 'stop' })
@@ -486,7 +498,7 @@ export function createStepGate({
       const timeoutMs = Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : DEFAULT_STEP_TIMEOUT_MS
       entry.timer = setTimer(() => {
         entry.timer = undefined
-        escalate(id)
+        escalate(id, entry.manual === true)
       }, timeoutMs) as { unref?: () => void } | undefined
       const handle = entry.timer
       if (unrefTimers && handle !== undefined && typeof handle === 'object' && typeof handle.unref === 'function') handle.unref()

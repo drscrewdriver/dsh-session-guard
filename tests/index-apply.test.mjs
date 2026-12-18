@@ -166,6 +166,18 @@ test('路由：POST /rpc stepPause / stepResume 均返回 ok', async (t) => {
   assert.equal(JSON.parse(resume.chunks.join('')).result.released, false, '未挂起时释放为 no-op')
 })
 
+test('路由：POST /rpc 超过 256KB → 413（防内存放大）', async (t) => {
+  withTmpState(t)
+  const { ctx, routes } = fakeCtx()
+  apply(ctx)
+  const big = JSON.stringify({ sessionId: 's1', action: 'state', pad: 'x'.repeat(256 * 1024) })
+  const rec = await callRoute(routes[0], fakeReq('POST', '/session-guard/rpc', big), fakeRes())
+  assert.equal(rec.code, 413)
+  const body = JSON.parse(rec.chunks.join(''))
+  assert.equal(body.ok, false)
+  assert.match(body.error, /too large/)
+})
+
 test('路由：GET /events 建立 SSE 并立刻推一次 state', async (t) => {
   withTmpState(t)
   const { ctx, routes } = fakeCtx()

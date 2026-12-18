@@ -5,7 +5,7 @@
 # @bdd-anchor: BUILTIN_OFFICIAL_ENDPOINTS
 # @bdd-anchor: DEFAULT_OFFICIAL_HOSTS
 # @bdd-anchor: MATCHED_BY
-# @bdd-hash: 2482900a4fd1
+# @bdd-hash: 105de1af7bdb
 
 Feature: provider
   作为本仓维护者

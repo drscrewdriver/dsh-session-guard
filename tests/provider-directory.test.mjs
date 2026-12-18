@@ -84,6 +84,37 @@ test('中转场景：deepseek-official 但 baseURL 指向中转 → 不误判为
   assert.deepEqual(d.classify('deepseek-official'), { official: false, matchedBy: 'endpoint' })
 })
 
+test('DSH 0.3 账号登录：deepseek-account 目录条目无 baseURL → 官方默认端点兜底拦截', () => {
+  const entries = [{ provider: 'deepseek-account', displayName: 'DeepSeek Account', settingsNs: 'llm-deepseek-account', settingsPath: [] }]
+  const ctx = fakeCtx({
+    services: { llm: fakeLlm(entries) },
+    settings: fakeSettings({ 'llm-deepseek-account': {} }),
+  })
+  const d = createProviderDirectory({ ctx, getSettings: () => ({ ...CFG, officialProviders: [] }) })
+  assert.equal(d.endpointOf('deepseek-account'), null)
+  assert.deepEqual(d.classify('deepseek-account'), { official: true, matchedBy: 'endpoint-default' })
+  assert.deepEqual(d.describe('deepseek-account'), {
+    provider: 'deepseek-account',
+    official: true,
+    matchedBy: 'endpoint-default',
+    endpoint: null,
+  })
+  // 旧的显式绕过名单仍然是最高优先级
+  const explicit = createProviderDirectory({ ctx, getSettings: () => ({ ...CFG, officialProviders: ['deepseek-account'] }) })
+  assert.deepEqual(explicit.classify('deepseek-account'), { official: true, matchedBy: 'explicit' })
+})
+
+test('DSH 0.3 账号登录：deepseek-account baseURL 指向中转 → 不误判为官方', () => {
+  const entries = [{ provider: 'deepseek-account', settingsNs: 'llm-deepseek-account', settingsPath: [] }]
+  const ctx = fakeCtx({
+    services: { llm: fakeLlm(entries) },
+    settings: fakeSettings({ 'llm-deepseek-account': { baseURL: 'https://relay.example.com/v1' } }),
+  })
+  const d = createProviderDirectory({ ctx, getSettings: () => CFG })
+  assert.equal(d.endpointOf('deepseek-account'), 'https://relay.example.com/v1')
+  assert.deepEqual(d.classify('deepseek-account'), { official: false, matchedBy: 'endpoint' })
+})
+
 test('非法 baseURL（非字符串 / 空串 / 空格）→ 视为无端点，走 id 兜底', () => {
   const entries = [{ provider: 'deepseek-official', settingsNs: 'llm-deepseek', settingsPath: [] }]
   for (const bad of [123, '', '   ', null, {}, ['x']]) {

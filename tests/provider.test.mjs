@@ -95,6 +95,17 @@ test('回归·中转误判：deepseek-official 指向中转 → 必须不拦', (
   assert.equal(r.matchedBy, 'endpoint')
 })
 
+test('DSH 0.3 账号登录路由：deepseek-account 无显式端点 → 必须拦（api.deepseek.com 兜底）', () => {
+  const r = classifyProvider('deepseek-account', { endpoint: null })
+  assert.deepEqual(r, { official: true, matchedBy: 'endpoint-default' })
+  assert.deepEqual(classifyProvider('deepseek-account', {}), { official: true, matchedBy: 'endpoint-default' })
+})
+
+test('回归·中转误判：deepseek-account 指向中转 → 必须不拦', () => {
+  const r = classifyProvider('deepseek-account', { endpoint: 'https://relay.example.com/v1' })
+  assert.deepEqual(r, { official: false, matchedBy: 'endpoint' })
+})
+
 test('回归·pi-ai 漏判：deepseek 无显式端点 → 必须拦', () => {
   const r = classifyProvider('deepseek', { endpoint: null })
   assert.equal(r.official, true)
@@ -117,8 +128,9 @@ test('matchedBy 取值集合固定', () => {
 })
 
 test('内置名单常量形状', () => {
-  assert.deepEqual([...BUILTIN_OFFICIAL_IDS], ['deepseek-official'])
+  assert.deepEqual([...BUILTIN_OFFICIAL_IDS], ['deepseek-official', 'deepseek-account'])
   assert.equal(BUILTIN_OFFICIAL_ENDPOINTS['deepseek-official'], 'https://api.deepseek.com')
+  assert.equal(BUILTIN_OFFICIAL_ENDPOINTS['deepseek-account'], 'https://api.deepseek.com')
   assert.equal(BUILTIN_OFFICIAL_ENDPOINTS.deepseek, 'https://api.deepseek.com')
   assert.deepEqual([...DEFAULT_OFFICIAL_HOSTS], ['api.deepseek.com'])
 })

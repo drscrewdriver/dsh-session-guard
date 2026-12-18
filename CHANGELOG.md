@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- providerGuard：内置官方路由补上 DSH 0.3 的账号登录路由 `deepseek-account`（默认端点 `api.deepseek.com`），未显式配置 `baseURL` 时也能在高峰正确拦截；显式指向中转的 `deepseek-account` 仍按实时端点判非官方、不误拦（#8）。
+
 ## 4.7.43 — 2026-12-17
 
 ### Fixed

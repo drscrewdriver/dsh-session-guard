@@ -4,8 +4,8 @@
 # @bdd-anchor: RetryState
 # @bdd-anchor: RetryConfig
 # @bdd-anchor: RetryDeps
-# @bdd-anchor: Retry
-# @bdd-hash: 4e582a48a376
+# @bdd-anchor: SessionEventListener
+# @bdd-hash: 01e514600ae8
 
 Feature: retry
   作为本仓维护者
@@ -14,7 +14,7 @@ Feature: retry
 
   Scenario: 【现状】retry 的导出面与锚点一致
     Given 源码文件 "src/retry.ts" 存在于当前工作树
-    And 其导出面包含 `FailureFacts`、`FailureClass`、`RetryState`、`RetryConfig`、`RetryDeps`、`Retry`
+    And 其导出面包含 `FailureFacts`、`FailureClass`、`RetryState`、`RetryConfig`、`RetryDeps`、`SessionEventListener`
     When 运行本仓门禁测试（含 bdd-anchors 核对）
     Then 镜像 bdd/retry.feature 的锚点与源码导出一一对应
 

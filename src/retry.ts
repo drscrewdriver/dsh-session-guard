@@ -22,6 +22,8 @@
 import { isNetworkClassFailure, createOfflineWaiter, probeOnline } from './offline.js'
 import { networkInterfaces } from 'node:os'
 import { lookup as dnsLookup } from 'node:dns'
+import { connectApiLabel, isConnectApiAnomaly } from './connect-api.js'
+import type { FailureLike } from './connect-api.js'
 
 /** 失败事实（分类器的输入）。 */
 export interface FailureFacts {
@@ -57,7 +59,7 @@ export interface RetryConfig {
 /** createRetry 依赖。 */
 export interface RetryDeps {
   ctx: {
-    on?(event: string, fn: (session: { id?: unknown } | undefined, event: { type?: string; data?: Record<string, unknown> } | undefined) => void): () => void
+    on?: RetryEventBus
     agents: { get(id: string): { status?: string; followup?(msg: unknown): void } | undefined }
     logger?: { info?: (m: string) => void; warn?: (m: string) => void }
   }
@@ -65,6 +67,38 @@ export interface RetryDeps {
   isFrozen: (sessionId: string) => boolean
   send?: (sessionId: string, text: string) => void
   probe?: () => Promise<boolean>
+}
+
+/** `session/event` 监听（(session, event)）。 */
+export type SessionEventListener = (
+  session: { id?: unknown } | undefined,
+  event: { type?: string; data?: Record<string, unknown> } | undefined,
+) => void
+
+/**
+ * `agent/request-error` waterfall 载荷（宿主 agent-loop 的请求失败事实）：
+ * `{ agent, turn, step, provider, failure, retryPolicy, signal }`。
+ */
+export interface RequestErrorPayload {
+  agent?: { session?: { id?: unknown } | null; id?: unknown } | null
+  turn?: unknown
+  step?: unknown
+  provider?: unknown
+  failure?: FailureLike | null
+  retryPolicy?: unknown
+  [k: string]: unknown
+}
+
+/**
+ * `agent/request-error` waterfall 监听：拿到 `next` 才能放行到内层（宿主 `llm-retry`）。
+ * **不调用 `next()` 即阻断**内层重试决策。
+ */
+export type RequestErrorListener = (payload: RequestErrorPayload | undefined, next: () => unknown) => unknown
+
+/** 事件总线（只用到这两种形状；第三参是 cordis 的 `prepend` 选项）。 */
+export interface RetryEventBus {
+  (event: 'session/event', fn: SessionEventListener): () => void
+  (event: 'agent/request-error', fn: RequestErrorListener, options?: { prepend?: boolean }): () => void
 }
 
 /** createRetry 对外面。 */
@@ -285,6 +319,11 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
   const waiters = new Map<string, { cancel(): void; wait(): Promise<string>; isPending(): boolean; dispose(): void }>()
   /** 已排期但未触发的重试定时器（重置/新回合/用户介入时取消，防「幽灵重试」）。 */
   const retryTimers = new Map<string, unknown>()
+  /**
+   * 会话最近的 connect API 异常（`agent/request-error` 写入，`turn/end` 消费）。
+   * 每个会话只留一条（覆盖写）——异常是「这一回合」的事实，不做历史。
+   */
+  const connectAnomalies = new Map<string, { turn?: number; label: string }>()
 
   function clearRetryTimer(sessionId: string): void {
     const t = retryTimers.get(sessionId)
@@ -352,6 +391,34 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
   /** 分档（带观测）：未识别 code 落进文本兜底时打 warn，便于后续补白名单。 */
   function classifyWithLog(failure: FailureFacts): FailureClass {
     return classifyFailure(failure, { warn: (msg) => ctx.logger?.warn?.(msg) })
+  }
+
+  /** 从 `agent/request-error` 载荷取会话 id（agent.session.id 优先，退回 agent.id）。 */
+  function payloadSessionId(payload: RequestErrorPayload | undefined): string | undefined {
+    const agent = payload?.agent
+    const id = agent?.session?.id ?? agent?.id
+    return typeof id === 'string' && id !== '' ? id : undefined
+  }
+
+  /** 记录 connect API 异常（覆盖写）；turn 缺失时只记标签，由 turn/end 按「最近一条」消费。 */
+  function rememberConnectAnomaly(sessionId: string, payload: RequestErrorPayload | undefined): void {
+    const rec: { turn?: number; label: string } = { label: connectApiLabel(payload?.provider, payload?.failure) }
+    const turn = Number(payload?.turn)
+    if (Number.isSafeInteger(turn) && turn >= 0) rec.turn = turn
+    connectAnomalies.set(sessionId, rec)
+  }
+
+  /**
+   * 取与 turn 匹配的 connect 异常；匹配即消费（删除）。
+   * turn 缺失（旧宿主/事件无 turn）时按「最近一条」处理。
+   */
+  function consumeConnectAnomaly(sessionId: string, turn: unknown): { turn?: number; label: string } | undefined {
+    const rec = connectAnomalies.get(sessionId)
+    if (!rec) return undefined
+    const t = Number(turn)
+    if (Number.isSafeInteger(t) && rec.turn !== undefined && rec.turn !== t) return undefined
+    connectAnomalies.delete(sessionId)
+    return rec
   }
 
   function schedule(sessionId: string, reason: { kind?: string; error?: unknown } | null | undefined): (() => void) | undefined {
@@ -454,6 +521,8 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
       case 'turn/start': {
         // ④ 记录宿主合成回合的 reason；新回合一律取消可能在跑的断网挂起。
         cancelOfflineHolds(sessionId)
+        // 新回合不继承上一回合的 connect 异常记录（防误判/内存增长）。
+        connectAnomalies.delete(sessionId)
         const raw = event.data?.reason
         s.turnReason = typeof raw === 'string' ? raw : null
         if (raw !== undefined && raw !== null && !isModelStartReason(raw)) {
@@ -468,6 +537,10 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
       }
       case 'turn/end': {
         const reason = event.data?.reason as { kind?: string; error?: unknown } | null | undefined
+        const anomaly = reason && reason.kind === 'error'
+          ? consumeConnectAnomaly(sessionId, event.data?.turn)
+          : undefined
+        if (!reason || reason.kind !== 'error') connectAnomalies.delete(sessionId)
         if (reason && reason.kind === 'completed') {
           s.consecutive = 0 // 成功回合重置
           clearRetryTimer(sessionId)
@@ -481,6 +554,16 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
           clearRetryTimer(sessionId)
           s.pending = false
           s.turnReason = null
+          return
+        }
+        // connect API 异常：宿主 llm-retry 已在 request-error 被短接，本插件自己的
+        // turn/end 自动重试同样不得补上（等过 grace 也不发，防幽灵重试）。
+        if (anomaly) {
+          s.turnReason = null
+          clearRetryTimer(sessionId)
+          s.pending = false
+          cancelOfflineHolds(sessionId)
+          ctx.logger?.info?.(`[session-guard] connect API anomaly ${anomaly.label} — auto-retry skipped on ${sessionId}`)
           return
         }
         // 合成回合不触发重试、不计 consecutive。
@@ -502,6 +585,7 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
           clearRetryTimer(sessionId)
           s.pending = false
           cancelOfflineHolds(sessionId)
+          connectAnomalies.delete(sessionId)
         }
         return
       }
@@ -517,6 +601,27 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
       ctx.logger?.warn?.(`[session-guard] retry event failed: ${String((e as Error)?.message || e)}`)
     }
   })
+
+  // ── connect API 异常：拦截宿主 `llm-retry` ──
+  // `{ prepend: true }` 让本监听排到 `llm-retry` 外层；不调用 `next()` 内层就看不到这次失败，
+  // 宿主不再重试，回合以 `turn/end error` 收尾（随后被上面的 onEvent 跳过自动重试）。
+  ctx.on?.('agent/request-error', (payload, next) => {
+    try {
+      if (isConnectApiAnomaly(payload?.provider, payload?.failure)) {
+        const sid = payloadSessionId(payload)
+        if (typeof sid === 'string') rememberConnectAnomaly(sid, payload)
+        const label = connectApiLabel(payload?.provider, payload?.failure)
+        ctx.logger?.info?.(
+          `[session-guard] connect API anomaly ${label}${typeof sid === 'string' ? ` on ${sid}` : ''} — host retry suppressed`,
+        )
+        return undefined
+      }
+    } catch (e) {
+      // 判定异常 → fail-open：放行给内层（与全插件 fail-open 口径一致）。
+      ctx.logger?.warn?.(`[session-guard] connect guard failed open: ${String((e as Error)?.message || e)}`)
+    }
+    return next()
+  }, { prepend: true })
 
   return {
     onEvent,

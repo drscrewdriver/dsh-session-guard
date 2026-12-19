@@ -200,6 +200,8 @@ function setVersion(next) {
     const touched = [];
     for (const rel of manifest.versionMentions ?? []) {
       if (rel === 'scripts/bdd-ladder.json') die('versionMentions must not include the ladder manifest');
+      // 更新日志是发布历史：把上一版号整串重写会改写旧小节头，别让它成为字面戳目标。
+      if (/CHANGELOG/i.test(rel)) die('versionMentions must not include a changelog: the bump would rewrite release history');
       const file = join(ROOT, rel);
       if (!existsSync(file)) die(`version mention file missing: ${rel}`);
       const text = readFileSync(file, 'utf8');

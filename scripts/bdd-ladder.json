@@ -495,9 +495,7 @@
       }
     }
   ],
-  "versionMentions": [
-    "CHANGELOG.md"
-  ],
+  "versionMentions": [],
   "skippedVersions": [
     "4.7.42",
     "4.7.44",

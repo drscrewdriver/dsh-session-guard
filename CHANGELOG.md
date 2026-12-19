@@ -1,5 +1,25 @@
 # Changelog
 
+## 4.7.45 — 2026-12-19
+
+吸收 `drscrewdriver/dsh-session-guard#7`（作者 xuezhi123go）的 7 项修复；Windows 测试路径断言与 A 口径时区断言在本轮补齐。
+
+### Fixed
+
+- 退峰误恢复：`onLeavePeak` 只恢复本插件因入峰而暂停的会话（`pausedByPeak` 所有权集合），不再碰用户手动暂停或手动锁队列的会话；step 门超时升级与 request-guard error 路径会登记归属，`offPeakAutoResume=false` 时清空集合。
+- 自动重试冷却：冷却期内再次失败会排到冷却结束再试，第 2、3 次重试不再丢失；定时器到点读取实时配置，仅因冷却未到会重新排期；`turn/end` completed/aborted、用户消息与合成回合 `turn/start` 会清除定时器，取消幽灵重试。
+- 时区峰谷：`weekendMode` 开启时，北京时间的休息日（周末/法定假）同样全天非峰，并纳入下一退峰时刻候选；status 路由的 weekend 判定同步为双日历口径。
+- 首次 tick 入峰：插件启动时已处于高峰会立即触发 `onEnterPeak`（为运行中会话布防），不再只记录基线；`onEnterPeak` 末尾安排精确退峰释放定时器。
+- `providerGuard=false` 退回纯时间拦截：不再全部放行，峰时对所有 provider 一律按时间判定拦截（hold/error 仍按 `deferredMode`）。
+- RPC 请求体上限 256KB：`POST /session-guard/rpc` 累计请求体超过 256KB 即返回 `413 { ok:false, error:'request body too large' }`，防止内存放大。
+- `storeRoot()` 不再叠加 `.dsh`：`DSH_HOME` 已是 dsh 家目录，状态改存 `$DSH_HOME/session-guard`；未设置时仍为 `~/.dsh/session-guard`，`DSH_SESSION_GUARD_STATE_DIR` 仍优先。
+
+### 行为变化与升级提示
+
+- **`providerGuard=false` 语义反转**：旧版是全部放行，新版是峰时一律拦截（与 README / settings 注释一致）。依赖旧行为的用户请显式配置官方源列表，或关闭高峰自动处理。
+- **状态目录变更，旧状态不自动迁移**：设置 `DSH_HOME` 时，状态从 `$DSH_HOME/.dsh/session-guard` 改为 `$DSH_HOME/session-guard`。旧目录中的暂停、队列锁与节假日缓存不会被读取；升级后需重新暂停/锁定，或手动把旧目录文件移到新目录。未设置 `DSH_HOME` 时默认 `~/.dsh/session-guard` 路径不变。
+- **时区口径（A 保守双日历）**：用户本地或北京任一为休息日即非峰，所以「北京工作日 + 用户本地周末」仍不暂停；本轮只消除「北京休息日 + 用户工作日」的误暂停，不声称严格北京计费口径。
+
 ## 4.7.44 — 2026-12-18
 
 ### Fixed

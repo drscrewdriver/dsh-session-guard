@@ -5,7 +5,7 @@
 # @bdd-anchor: idleState
 # @bdd-anchor: Store
 # @bdd-anchor: createStore
-# @bdd-hash: 317a4e681de8
+# @bdd-hash: 4944625856a9
 
 Feature: store
   作为本仓维护者

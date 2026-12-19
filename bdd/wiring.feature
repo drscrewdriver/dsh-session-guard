@@ -1,7 +1,7 @@
 # @bdd-source: src/wiring.ts
 # @bdd-anchor: WiringDeps
 # @bdd-anchor: createWiring
-# @bdd-hash: 41320ac95fbb
+# @bdd-hash: 0b9371d9d02d
 
 Feature: wiring
   作为本仓维护者

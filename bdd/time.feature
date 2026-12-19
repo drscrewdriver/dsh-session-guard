@@ -5,7 +5,7 @@
 # @bdd-anchor: BILLING_TIMEZONE
 # @bdd-anchor: parseHHMM
 # @bdd-anchor: inWindow
-# @bdd-hash: 786457317c27
+# @bdd-hash: ed73323c157c
 
 Feature: time
   作为本仓维护者

@@ -3,7 +3,7 @@
 # @bdd-anchor: RequestGuard
 # @bdd-anchor: makeIsRoot
 # @bdd-anchor: createRequestGuard
-# @bdd-hash: 23349fa6a917
+# @bdd-hash: 95248f132b45
 
 Feature: request-guard
   作为本仓维护者

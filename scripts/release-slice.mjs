@@ -324,6 +324,49 @@ function publish(tag, { wait = true } = {}) {
   else console.log('publish accepted; promotion is polled separately');
 }
 
+/** Repoint every `dsh-*` line tag at the version that just shipped. The CI
+ *  workflow does this after `npm publish --tag latest` (step ⑦); a local
+ *  release-slice run bypasses CI, and the line tags then lag behind the stable
+ *  release (4.7.44 stayed live through 4.7.45 and 4.7.46). A failure here can
+ *  only warn: the version is already published and must not be rolled back. */
+function syncLineTags(version) {
+  if (DRY) {
+    console.log(`[dry-run] would repoint every dsh-* tag to ${PKG_NAME}@${version}`);
+    return;
+  }
+  const listed = capture('npm', ['dist-tag', 'ls', PKG_NAME, '--registry', REGISTRY]);
+  if (listed.status !== 0) {
+    console.log(`[warn] could not list dist-tags; line tags may lag (rerun: node mine-dsh-plugins/_tools/sync-dist-tags.mjs --only ${PKG_NAME})`);
+    return;
+  }
+  const tags = listed.out
+    .split(/\r?\n/)
+    .map((line) => /^(dsh-[^\s:]+):\s*(\S+)/.exec(line.trim()))
+    .filter(Boolean)
+    .map((m) => ({ tag: m[1], current: m[2] }));
+
+  if (tags.length === 0) {
+    console.log('[tags] no dsh-* line tags to sync');
+    return;
+  }
+  let failed = 0;
+  for (const { tag, current } of tags) {
+    if (current === version) {
+      console.log(`[tags] ${tag} already ${version}`);
+      continue;
+    }
+    const res = capture('npm', ['dist-tag', 'add', `${PKG_NAME}@${version}`, tag, '--registry', REGISTRY]);
+    if (res.status === 0) console.log(`[tags] ${tag} ${current} → ${version}`);
+    else {
+      failed += 1;
+      console.log(`[warn] ${tag} not repointed (${res.out.split(/\r?\n/).slice(-1)[0] ?? 'unknown error'})`);
+    }
+  }
+  if (failed > 0) {
+    console.log(`[warn] ${failed} dsh-* tag(s) still stale; rerun: node mine-dsh-plugins/_tools/sync-dist-tags.mjs --only ${PKG_NAME}`);
+  }
+}
+
 function currentVersion() {
   return JSON.parse(readFileSync(pkgPath, 'utf8')).version;
 }
@@ -395,6 +438,7 @@ gate('release');
 ensureNotPublished(version);
 commitAndTag(version);
 publish('latest', { wait: !FAST });
+syncLineTags(version);
 repairBuildArtifacts(`${version}`);
 
 // ---------------------------------------------------------------- write-back

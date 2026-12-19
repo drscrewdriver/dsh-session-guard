@@ -6,10 +6,10 @@
 
 - connect（`trae` / `workbuddy` 家族）provider 的 API 异常不再重试：`agent/request-error` 以 `{ prepend: true }` 挂在最外层，判定为该家族的 API 异常后**不调用 `next()`**，宿主 `llm-retry` 看不到这次失败；同一回合的 `turn/end error` 也会跳过本插件自己的自动重试并清掉待发定时器（等过 grace 也不补发）。非 connect provider 与豁免码（`ABORTED` / `CONTEXT_WINDOW_EXCEEDED` / `IMAGE_OFFLOAD_REQUIRED`）语义不变。
 - 新增 `src/connect-api.ts`（零依赖纯逻辑）：`isConnectProvider` / `isConnectApiAnomaly` / `connectApiLabel`，按家族前缀与结构化 `failure.code` 判定，不读上游易变文案；日志留痕 `connect API anomaly trae:RATE_LIMIT`，新回合、成功/取消回合与用户消息都会清理异常记录。
-- 测试：新增 `tests/connect-api.test.mjs`（家族/异常码/豁免码矩阵/标签稳定性）与 `tests/retry-connect-api.test.mjs`（fake waterfall 短接、turn/end 跳过、记录清理、排队定时器取消、fail-open）；BDD 阶梯新增切片 39（`src/connect-api.ts` → `bdd/connect-api.feature`，4.7.46），`4.7.44` / `4.7.46-rc.1` 记为在阶梯外发布。
+- 测试：新增 `tests/connect-api.test.mjs`（家族/异常码/豁免码矩阵/标签稳定性）与 `tests/retry-connect-api.test.mjs`（fake waterfall 短接、turn/end 跳过、记录清理、排队定时器取消、fail-open）；BDD 阶梯新增切片 39（`src/connect-api.ts` → `bdd/connect-api.feature`，4.7.46），`4.7.44` / `4.7.46` 记为在阶梯外发布。
 - 非目标：不新增设置项、不改版本号、不发布。
 
-## 4.7.46-rc.1 — 2026-12-19
+## 4.7.46 — 2026-12-19
 
 吸收 `drscrewdriver/dsh-session-guard#7`（作者 xuezhi123go）的 7 项修复；Windows 测试路径断言与 A 口径时区断言在本轮补齐。
 

@@ -202,7 +202,7 @@ test('onChange 抛错：门控不受影响（fail-open）', async () => {
 // ── task_5/6：门控生命周期 ──
 
 /** 造一个 gate + 手动定时器 + 记录 next 调用。 */
-function harness({ cfg = {}, now = PEAK_NOW, pauseGate, isHeldByDeferrals, shouldHoldSession, isRootAgent, onChange } = {}) {
+function harness({ cfg = {}, now = PEAK_NOW, pauseGate, isHeldByDeferrals, shouldHoldSession, isRootAgent, onChange, onEscalate } = {}) {
   const timers = []
   const gate = createStepGate({
     getSettings: () => ({ ...BASE_CFG, ...cfg }),
@@ -213,6 +213,7 @@ function harness({ cfg = {}, now = PEAK_NOW, pauseGate, isHeldByDeferrals, shoul
     logger: silent,
     now,
     onChange,
+    onEscalate,
     setTimer: (fn, ms) => {
       const handle = { fn, ms, cleared: false, unref() { this.unrefed = true } }
       timers.push(handle)
@@ -306,6 +307,27 @@ test('hold：超时 → 释放并升级为 turn 级 force 暂停（F8）', async
   assert.equal(await run.promise, 'NEXT')
   assert.deepEqual(calls, [['s1', { mode: 'force', reason: 'stop' }]])
   assert.equal(h.gate._count(), 0)
+})
+
+test('hold：超时升级 → onEscalate 回调（峰时门记入 pausedByPeak，退峰可自动恢复）', async () => {
+  const escalated = []
+  const h = harness({ pauseGate: { pause: () => ({}) }, onEscalate: (id) => escalated.push(id) })
+  const run = startHold(h.gate, h.payload())
+  await tick()
+  h.timers[0].fn()
+  assert.equal(await run.promise, 'NEXT')
+  assert.deepEqual(escalated, ['s1'])
+})
+
+test('hold：手动暂停超时升级 → 不调 onEscalate（退峰不碰手动暂停）', async () => {
+  const escalated = []
+  const h = harness({ pauseGate: { pause: () => ({}) }, onEscalate: (id) => escalated.push(id) })
+  h.gate.requestPause('s1')
+  const run = startHold(h.gate, h.payload({ step: 1 }))
+  await tick()
+  h.timers[0].fn()
+  assert.equal(await run.promise, 'NEXT')
+  assert.deepEqual(escalated, [])
 })
 
 test('hold：超时毫秒非法 → 回退默认值', async () => {

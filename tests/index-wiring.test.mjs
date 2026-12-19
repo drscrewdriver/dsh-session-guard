@@ -234,7 +234,8 @@ test('onLeavePeak：先释放挂起请求，再对 error 模式延后会话 foll
   assert.equal(seen.length, 1)
   assert.equal(seen[0].heldAtCall, 0) // 释放发生在 followup 之前
   assert.equal(seen[0].text, BASE_CFG.deferredResumeText)
-  assert.deepEqual(h.resumed.map(([id]) => id), ['s1'])
+  // 未因入峰暂停过的会话（不在 pausedByPeak）不调 turn 级 resume——不碰手动暂停
+  assert.deepEqual(h.resumed.map(([id]) => id), [])
 })
 
 test('onLeavePeak：deferredResume=false → 不发 followup，但仍释放挂起（不挂死）', async () => {
@@ -265,6 +266,50 @@ test('onLeavePeak：followup 只在 agent 处于 idle 时发送', async () => {
   await h.wiring.onLeavePeak(BASE_CFG)
   assert.equal(calls.length, 0)
   assert.equal(h.wiring.deferrals.deferredSize(), 0)
+})
+
+test('onLeavePeak：只恢复因入峰而暂停的会话（pausedByPeak），不碰手动暂停的', async () => {
+  const roots = [{ id: 'by-peak', status: 'running' }, { id: 'manual', status: 'running' }]
+  const h = harness({ roots })
+  h.wiring.markPeakPaused('by-peak') // 'manual' 是用户手动暂停的：不在 pausedByPeak 里
+  await h.wiring.onLeavePeak(BASE_CFG)
+  assert.deepEqual(h.resumed.map(([id]) => id), ['by-peak'])
+})
+
+test('onLeavePeak：offPeakAutoResume=false 会清空 pausedByPeak（不残留到下次退峰）', async () => {
+  const roots = [{ id: 'by-peak', status: 'running' }]
+  const h = harness({ roots })
+  h.wiring.markPeakPaused('by-peak')
+  await h.wiring.onLeavePeak({ ...BASE_CFG, offPeakAutoResume: false })
+  assert.equal(h.resumed.length, 0)
+  await h.wiring.onLeavePeak(BASE_CFG)
+  assert.equal(h.resumed.length, 0, '残留的 pausedByPeak 不得在之后误恢复')
+})
+
+test('onEnterPeak：入峰即排退峰释放定时器（精确放行，不靠 30s tick）', async () => {
+  const timers = []
+  const roots = [{ id: 'official', status: 'running' }]
+  const h = harness({
+    roots,
+    setTimer: (fn, ms) => {
+      const t = { fn, ms }
+      timers.push(t)
+      return t
+    },
+    clearTimer: () => {},
+  })
+  h.wiring.targets.update('official', { type: 'model/selection', data: { provider: 'deepseek-official', model: 'm' } })
+  await h.wiring.onEnterPeak(BASE_CFG)
+  assert.equal(timers.length, 1)
+  assert.equal(timers[0].ms, 2 * 60 * 60 * 1000) // 北京周三 10:00 → 12:00
+})
+
+test('onLeavePeak：step 门超时升级（markPeakPaused）的会话也自动恢复', async () => {
+  const roots = [{ id: 'escalated', status: 'running' }]
+  const h = harness({ roots })
+  h.wiring.markPeakPaused('escalated')
+  await h.wiring.onLeavePeak(BASE_CFG)
+  assert.deepEqual(h.resumed.map(([id]) => id), ['escalated'])
 })
 
 // ── 精确释放定时器 ──

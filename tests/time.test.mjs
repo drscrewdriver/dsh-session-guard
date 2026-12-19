@@ -135,21 +135,56 @@ test('shouldPause：东京用户东京周末但北京还是工作日 → 周末�
   assert.equal(r.reason, 'weekend')
 })
 
-test('shouldPause：北京时间周末但东京还是工作日 → 按东京判定周末', () => {
-  // 北京周日 00:30 = UTC 周六 16:30 = 东京周日 01:30
-  // 北京和东京都是周日 → 周末
-  // 换个场景：北京周一 00:30 = UTC 周日 16:30 = 东京周一 01:30
-  // 北京已是周一（工作日），东京也是周一 → 不是周末
-  // 再换：北京周日 23:30 = UTC 周日 15:30 = 东京周一 00:30
-  // 北京还是周日（周末），东京已是周一（工作日）
-  // 周末判定用东京时区 → 周一 → 不是周末 → 按峰谷判
+test('shouldPause：北京时间休息日优先于用户时区工作日 → 按北京时间判周末（官方口径）', () => {
   const tokyoSettings = { ...SETTINGS, timezone: 'Asia/Tokyo' }
-  // 北京周日 23:30 = UTC 周日 15:30 → 东京周一 00:30
+  // 北京周日 23:30 = UTC 周日 15:30 → 东京周一 00:30（用户时区是工作日）
+  // 但官方峰谷口径是北京时间周末全天谷价 → 判 weekend（不是 off-peak）
   const r = shouldPause(tokyoSettings, new Date('2026-08-23T15:30:00Z'))
-  // 东京周一（工作日）→ 不是周末
-  // 北京时间 23:30 → 不在高峰 → 谷时
   assert.equal(r.pause, false)
-  assert.equal(r.reason, 'off-peak')
+  assert.equal(r.reason, 'weekend')
+})
+
+test('shouldPause：欧美时区——北京周六 10:00（用户时区周五）不能按分钟误判成高峰', () => {
+  const la = { ...SETTINGS, timezone: 'America/Los_Angeles' }
+  // 北京周六 10:00 = UTC 02:00 = 洛杉矶周五 18:00（用户时区工作日）
+  // 官方周六全天谷价 → 必须判 weekend，旧逻辑会按分钟命中 [09:00,12:00) 判 peak 白等
+  const r = shouldPause(la, new Date('2026-08-22T02:00:00Z'))
+  assert.equal(r.pause, false)
+  assert.equal(r.reason, 'weekend')
+})
+
+test('shouldPause：欧美时区——用户本地周末仍按本地周末豁免（既有语义保留）', () => {
+  const la = { ...SETTINGS, timezone: 'America/Los_Angeles' }
+  // 北京周一 10:00 = UTC 02:00 = 洛杉矶周日 18:00（本地周末）
+  const r = shouldPause(la, new Date('2026-08-24T02:00:00Z'))
+  assert.equal(r.pause, false)
+  assert.equal(r.reason, 'weekend')
+})
+
+test('shouldPause（A 口径）：北京周六 10:00 + 纽约周五 21:00 → 北京休息日非峰', () => {
+  const ny = { ...SETTINGS, timezone: 'America/New_York' }
+  // 2026-01-17 北京周六 10:00 = UTC 02:00 = 纽约周五 21:00（EST，用户工作日、仍在高峰窗口）
+  const t = new Date('2026-01-17T02:00:00Z')
+  const wcUser = wallClock('America/New_York', t)
+  const wcBilling = wallClock(BILLING_TIMEZONE, t)
+  assert.equal(wcUser.weekday, 5)
+  assert.equal(wcUser.minutes, 21 * 60)
+  assert.equal(wcBilling.weekday, 6)
+  assert.equal(wcBilling.minutes, 10 * 60)
+  assert.deepEqual(shouldPause(ny, t), { pause: false, reason: 'weekend' })
+})
+
+test('shouldPause（A 口径）：北京周一 10:00 + 纽约周日 21:00 → 用户本地周末仍非峰', () => {
+  const ny = { ...SETTINGS, timezone: 'America/New_York' }
+  // 2026-01-19 北京周一 10:00 = UTC 02:00 = 纽约周日 21:00（EST，用户周末、北京工作日高峰）
+  const t = new Date('2026-01-19T02:00:00Z')
+  const wcUser = wallClock('America/New_York', t)
+  const wcBilling = wallClock(BILLING_TIMEZONE, t)
+  assert.equal(wcUser.weekday, 0)
+  assert.equal(wcUser.minutes, 21 * 60)
+  assert.equal(wcBilling.weekday, 1)
+  assert.equal(wcBilling.minutes, 10 * 60)
+  assert.deepEqual(shouldPause(ny, t), { pause: false, reason: 'weekend' })
 })
 
 test('shouldPause：首尔用户（Asia/Seoul）与北京时间差相同，行为一致', () => {

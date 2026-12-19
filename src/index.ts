@@ -5,7 +5,7 @@
  * - 每 30s tick 判定状态（NORMAL ↔ PAUSED_PEAK），纯状态机见 scheduler.js。
  * - 入峰（且非周末/休息日）：对所有 running root session 调 gate.stopNextTurn
  *   （有 taskControl → 会话门 safe+wait；无 → 回退锁等待队列）。
- * - 退峰/休息日：gate.resume 全部。
+ * - 退峰/休息日：只恢复本插件因入峰而暂停的会话（pausedByPeak），不碰手动暂停。
  * - 法定假/调休修正表（holidayMode）：内置快照 + 启动校验缓存指纹 + 按年自动
  *   抓取 holiday-cn（holiday-store.js）；法定假视同周末，调休补班周末按工作日。
  * - `ctx.provide('sessionGuard')` 冗余端口，input-traffic 冻结按钮透传接入。
@@ -69,6 +69,9 @@ interface SseClient {
 
 /** 最近一次状态机判定。 */
 type LastState = ReturnType<typeof computeState> | null
+
+/** POST /session-guard/rpc 请求体上限（与 settings-bridge 的 256KB 对齐，防内存放大）。 */
+const MAX_RPC_BODY_BYTES = 256 * 1024
 
 export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void {
   const store = createStore()
@@ -235,6 +238,12 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
     },
     logger: ctx.logger,
     onChange: (id: string, snapshot: unknown) => broadcastStep(id, snapshot),
+    // 峰时门超时升级为 turn 级暂停 → 记入「因峰而停」集合，退峰才能自动恢复。
+    onEscalate: (id: string) => {
+      try {
+        wiringRef?.markPeakPaused(id)
+      } catch { /* fail-open */ }
+    },
     // TUI 可见反馈：dsh-tui 会把 source.kind !== 'user' 的消息折成一行 `· …`，
     // 所以拉门时向会话追加一条 plugin 源 user/message（同一个门控只发一次）。
     // 失败静默：老宿主没有 session.append 时退回只能 `/guard status` 查。
@@ -471,8 +480,11 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
       const cfg = readCfg()
       const next = computeState(cfg, new Date())
       if (lastState === null) {
-        lastState = next
-        return // 首次 tick 只记录基线，不触发（避免装插件瞬间误暂停）
+        lastState = { ...next }
+        // 首次 tick 若已在高期：不能只记基线就返回——那会漏掉「启动时已在运行的会话」的入峰。
+        // （stepLevelPause 开时 onEnterPeak 只 arm step 门，不会瞬间误暂停。）
+        if (next.state === 'PAUSED_PEAK') void onEnterPeak(cfg)
+        return
       }
       const t = transition(lastState, next)
       if (t.enter) {
@@ -618,8 +630,11 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
             const now = new Date()
             const wcUser = wallClock(cfg.timezone, now)
             const wcBilling = wallClock(BILLING_TIMEZONE, now)
-            const weekend = isRestForSettings(cfg, wcUser)
-            const peak = cfg.enabled && !weekend && isInPeak(wcBilling, cfg.peakWindows || [])
+            // 与 time.shouldPause 同口径：weekendMode 开启时，用户时区或北京时区的休息日
+            //（周末/法定假）都算 weekend；关闭时不做休息日豁免，窗口内即 peak。
+            const weekend = cfg.weekendMode === true
+              && (isRestForSettings(cfg, wcUser) || isRestForSettings(cfg, wcBilling))
+            const peak = cfg.enabled === true && !weekend && isInPeak(wcBilling, cfg.peakWindows || [])
             return json(200, {
               ok: true,
               status: {
@@ -686,7 +701,17 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
           // POST /session-guard/rpc { action, sessionId, ... }
           if (method === 'POST' && url.pathname === '/session-guard/rpc') {
             const chunks: Uint8Array[] = []
-            for await (const c of req as AsyncIterable<Uint8Array>) chunks.push(c)
+            let total = 0
+            let tooLarge = false
+            for await (const c of req as AsyncIterable<Uint8Array>) {
+              total += c.length
+              if (total > MAX_RPC_BODY_BYTES) {
+                tooLarge = true
+                break
+              }
+              chunks.push(c)
+            }
+            if (tooLarge) return json(413, { ok: false, error: 'request body too large' })
             const body = Buffer.concat(chunks).toString('utf8')
             let parsed: Record<string, unknown> = {}
             try {

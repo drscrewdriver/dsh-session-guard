@@ -12,6 +12,8 @@ Tutte le modifiche significative di `dsh-session-guard` vengono annotate qui. Le
 - [Changelog en español](./CHANGELOG.es.md)
 - [Changelog em português](./CHANGELOG.pt.md)
 
+> **Stato della traduzione:** aggiornata fino alla **4.3.0** (2026-11-19). Dalla **4.3.1** in poi le modifiche sono solo nel [changelog inglese](./CHANGELOG.md).
+
 ## 4.3.0 (2026-11-19)
 
 - **Tabella integrata 2027: 34 righe = 29 giorni di riposo + 5 recuperi lavorativi** (avviso del Consiglio di Stato content_7085102, letto a macchina via holiday-cn; impronta dello snapshot `sha256:8f999d47…9780331af`). Finora la copertura integrata riguardava solo il 2026, quindi il 2027 dipendeva interamente dalla rete: una macchina offline — o fissata con `DSH_SESSION_GUARD_HOLIDAY_FETCH=0` — giudicava male i 10 giorni di pausa del Capodanno cinese e tutti i 5 fine settimana di recupero. Ora la tabella integrata li copre: **semantica corretta del giorno di riposo anche senza alcuna rete**.

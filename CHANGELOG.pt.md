@@ -12,6 +12,8 @@ Todas as mudanças notáveis de `dsh-session-guard` são registradas aqui. As ve
 - [Changelog en español](./CHANGELOG.es.md)
 - [Changelog em português](./CHANGELOG.pt.md)
 
+> **Estado da tradução:** atualizado até a **4.3.0** (2026-11-19). A partir da **4.3.1**, as mudanças aparecem apenas no [changelog em inglês](./CHANGELOG.md).
+
 ## 4.3.0 (2026-11-19)
 
 - **Tabela embutida de 2027: 34 linhas = 29 dias de descanso + 5 recuperos de trabalho** (aviso do Conselho de Estado content_7085102, lido por máquina via holiday-cn; impressão da instantânea `sha256:8f999d47…9780331af`). Até agora a cobertura embutida era só a de 2026, então 2027 dependia inteiramente da rede: uma máquina offline — ou fixada com `DSH_SESSION_GUARD_HOLIDAY_FETCH=0` — julgava mal os 10 dias de recesso do Festival da Primavera e todos os 5 fins de semana de recupero. Agora a tabela embutida cobre isso: **semântica correta de dia de descanso sem rede alguma**.

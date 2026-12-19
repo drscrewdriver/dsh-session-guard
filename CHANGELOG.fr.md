@@ -12,6 +12,8 @@ Tous les changements notables de `dsh-session-guard` sont consignés ici. Les ve
 - [Changelog en español](./CHANGELOG.es.md)
 - [Changelog em português](./CHANGELOG.pt.md)
 
+> **État de la traduction :** tenue à jour jusqu’à la **4.3.0** (2026-11-19). À partir de la **4.3.1**, les changements ne figurent que dans le [journal en anglais](./CHANGELOG.md).
+
 ## 4.3.0 (2026-11-19)
 
 - **Table intégrée 2027 : 34 lignes = 29 jours de repos + 5 jours de rattrapage** (avis du Conseil d'État content_7085102, lu par machine via holiday-cn ; empreinte de l'instantané `sha256:8f999d47…9780331af`). Jusqu'ici la couverture intégrée ne portait que sur 2026, si bien que 2027 dépendait entièrement du réseau : une machine hors ligne — ou figée avec `DSH_SESSION_GUARD_HOLIDAY_FETCH=0` — jugeait mal les 10 jours de congé du Nouvel An chinois et les 5 week-ends de rattrapage. La table intégrée les couvre désormais : **une sémantique de jour de repos correcte sans aucun réseau**.

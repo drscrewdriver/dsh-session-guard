@@ -12,6 +12,8 @@ Todos los cambios notables de `dsh-session-guard` se registran aquí. Las versio
 - [Changelog en español](./CHANGELOG.es.md)
 - [Changelog em português](./CHANGELOG.pt.md)
 
+> **Estado de la traducción:** actualizada hasta la **4.3.0** (2026-11-19). Desde la **4.3.1**, los cambios solo aparecen en el [changelog en inglés](./CHANGELOG.md).
+
 ## 4.3.0 (2026-11-19)
 
 - **Tabla integrada de 2027: 34 filas = 29 descansos + 5 recuperos laborales** (contenido del aviso del Consejo de Estado content_7085102, leído por máquina vía holiday-cn; huella de la instantánea `sha256:8f999d47…9780331af`). Hasta ahora la cobertura integrada era solo la de 2026, de modo que 2027 dependía por completo de la red: una máquina sin conexión — o una fijada con `DSH_SESSION_GUARD_HOLIDAY_FETCH=0` — juzgaba mal el descanso de 10 días del Festival de Primavera y los 5 fines de semana de recuperación. Ahora la tabla integrada lo respalda: **semántica correcta de días de descanso sin red alguna**.

@@ -12,6 +12,8 @@ Alle nennenswerten Änderungen an `dsh-session-guard` werden hier festgehalten. 
 - [Changelog en español](./CHANGELOG.es.md)
 - [Changelog em português](./CHANGELOG.pt.md)
 
+> **Stand der Übersetzung:** bis **4.3.0** (2026-11-19) gepflegt; Änderungen ab **4.3.1** stehen ausschließlich im [englischen Änderungsprotokoll](./CHANGELOG.md).
+
 ## 4.3.0 (2026-11-19)
 
 - **Integrierte 2027-Tabelle: 34 Zeilen = 29 Ruhetage + 5 Nacharbeitstage** (Staatsratsmitteilung content_7085102, maschinell über holiday-cn gelesen; Snapshot-Fingerabdruck `sha256:8f999d47…9780331af`). Bisher deckte der integrierte Stand nur 2026 ab, 2027 hing also vollständig am Netz: eine Offline-Maschine — oder eine mit `DSH_SESSION_GUARD_HOLIDAY_FETCH=0` festgelegte — beurteilte die 10-tägige Frühlingsfest-Pause und alle 5 Nacharbeit-Wochenenden falsch. Die integrierte Tabelle fängt das jetzt ab: **korrekte Ruhetag-Semantik ganz ohne Netz**.

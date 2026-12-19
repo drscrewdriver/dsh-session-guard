@@ -5,8 +5,8 @@
   "package": "dsh-session-guard",
   "baseVersion": "4.7.4",
   "from": "4.7.5",
-  "to": "4.7.43",
-  "totalSlices": 38,
+  "to": "4.7.46",
+  "totalSlices": 39,
   "versionFiles": [
     "package.json",
     "dsh.plugin.json",
@@ -481,12 +481,26 @@
         "rc": true,
         "release": true
       }
+    },
+    {
+      "index": 39,
+      "src": "src/connect-api.ts",
+      "mirror": "bdd/connect-api.feature",
+      "version": "4.7.46",
+      "rcVersion": "4.7.46-rc.1",
+      "type": "B",
+      "published": {
+        "rc": false,
+        "release": false
+      }
     }
   ],
   "versionMentions": [
     "CHANGELOG.md"
   ],
   "skippedVersions": [
-    "4.7.42"
+    "4.7.42",
+    "4.7.44",
+    "4.7.45"
   ]
 }

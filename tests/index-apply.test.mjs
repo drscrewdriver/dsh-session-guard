@@ -94,6 +94,49 @@ test('apply()：disposer 全部可调用（卸载不抛错）', (t) => {
   for (const d of disposers) assert.doesNotThrow(() => d())
 })
 
+test('apply()：首次 tick 已在高峰 → 立即入峰，为运行中会话布防', async (t) => {
+  withTmpState(t)
+  const RealDate = globalThis.Date
+  const PEAK = '2026-08-19T02:00:00Z' // 北京周三 10:00（高峰窗口内）
+  class PeakDate extends RealDate {
+    constructor(...args) {
+      if (args.length === 0) super(PEAK)
+      else super(...args)
+    }
+    static now() {
+      return new RealDate(PEAK).getTime()
+    }
+  }
+  globalThis.Date = PeakDate
+  t.after(() => {
+    globalThis.Date = RealDate
+  })
+
+  const infos = []
+  const roots = [{ id: 'running-at-start', status: 'running' }]
+  const { ctx, disposers } = fakeCtx()
+  ctx.agents = { get: () => undefined, roots: () => roots, list: () => roots }
+  ctx.logger = { info: (m) => infos.push(String(m)), warn() {}, error() {} }
+  t.after(() => {
+    for (const d of disposers) d()
+  })
+
+  apply(ctx, {
+    enabled: true,
+    weekendMode: true,
+    timezone: 'Asia/Shanghai',
+    peakWindows: [{ start: '09:00', end: '12:00' }, { start: '14:00', end: '18:00' }],
+    stepLevelPause: true,
+    holidayMode: false,
+    holidayAutoFetch: false,
+  })
+  await new Promise((r) => setImmediate(r))
+  assert.ok(
+    infos.some((m) => m.includes('peak entered') && m.includes('running-at-start')),
+    `首次 tick 必须入峰；实际日志：${JSON.stringify(infos)}`,
+  )
+})
+
 // ── HTTP 路由（v0.2.0：/state 形状 / SSE / stepPause RPC）──
 
 /** 最小 req / res。 */

@@ -184,6 +184,44 @@ test('冷却排期的重试在用户介入时被取消（不出现幽灵重试�
   assert.equal(h.sent.length, 1, '用户已介入，冷却到点也不得再发')
 })
 
+test('冷却排期的重试在回合完成时被取消（不出现幽灵重试）', async () => {
+  const h = retryHarness()
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(30)
+  assert.equal(h.sent.length, 1)
+  h.emit('turn/end', TRANSIENT_END) // 排到冷却结束
+  h.emit('turn/end', { reason: { kind: 'completed' } })
+  await settle(90)
+  assert.equal(h.sent.length, 1, '回合已成功完成，冷却到点也不得再发')
+  assert.equal(h.state().pending, false)
+  assert.equal(h.state().consecutive, 0)
+})
+
+test('冷却排期的重试在回合被取消时被取消（不出现幽灵重试）', async () => {
+  const h = retryHarness()
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(30)
+  assert.equal(h.sent.length, 1)
+  h.emit('turn/end', TRANSIENT_END) // 排到冷却结束
+  h.emit('turn/end', { reason: { kind: 'aborted' } })
+  await settle(90)
+  assert.equal(h.sent.length, 1, '用户已中止回合，冷却到点也不得再发')
+  assert.equal(h.state().pending, false)
+  assert.equal(h.state().consecutive, 0)
+})
+
+test('冷却排期的重试在合成回合开始时被取消（不出现幽灵重试）', async () => {
+  const h = retryHarness()
+  h.emit('turn/end', TRANSIENT_END)
+  await settle(30)
+  assert.equal(h.sent.length, 1)
+  h.emit('turn/end', TRANSIENT_END) // 排到冷却结束
+  h.emit('turn/start', { reason: 'plugin-rollback' }) // 非模型白名单的合成回合
+  await settle(90)
+  assert.equal(h.sent.length, 1, '合成回合已开始，冷却到点也不得再发')
+  assert.equal(h.state().pending, false)
+})
+
 test('到点复核读实时配置（retryText 热改生效）', async () => {
   const h = retryHarness()
   h.emit('turn/end', TRANSIENT_END)

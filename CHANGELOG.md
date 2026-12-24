@@ -7,6 +7,14 @@
 - **发布收口补齐 `dsh-*` 线标签同步**：`scripts/release-slice.mjs` 在正式手发布后按 CI 工作流第 ⑦ 步的口径，把每个 `dsh-*` 线标签重指到刚发布的正式版（查询/写入失败只告警，不回滚已发布的版本）。根因是本地走 `release-slice` 发布不经过 CI，4.7.45 / 4.7.46 两轮修复发布后线标签仍停在 4.7.44，`dsh-0.1.2` / `dsh-0.1.5` / `dsh-0.1.7` / `dsh-0.2.0` / `dsh-0.2.1-rc.2…rc.5` 的宿主拿不到这两轮修复；registry 上的 8 个标签已按本口径回填到 4.7.46。
 - **多语言更新日志标注覆盖截止**：`CHANGELOG.de/ja/ko/fr/it/ru/es/pt.md` 自 4.3.0 起未再跟随英文更新，此前文件内没有任何提示；现于各文件首节前注明「翻译更新到 4.3.0，4.3.1 起见英文 CHANGELOG」，不再让停更的翻译冒充完整记录。
 
+## 4.7.47-rc.1 — 2026-12-24
+
+**适配 DSH 0.4.0-alpha.1：请求结束事件补齐 connect API 异常拦截；宿主声明上界抬到 `<0.5.0-0`。**
+
+- `src/retry.ts` 新增 `agent/request-finish` 监听：对带 `failure` 的 error/aborted 结束事件按同一 connect 家族规则记录异常并阻断 `next`，成功与其他 finish 放行；旧 `agent/request-error` 监听保留兼容。
+- `engines.dsh` 与 `@deepseek-ai/dsh-*` peer 上界同步为 `<0.5.0-0`；`dsh.plugin.json` 与 STAR 哨兵随版本同步。
+- 验证：typecheck + 461/461 tests，BDD anchors 4/4；rc 通道发布不改变 `latest`。
+
 ## 4.7.46 — 2026-12-19
 
 ### Fixed

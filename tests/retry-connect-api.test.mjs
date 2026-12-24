@@ -46,7 +46,18 @@ function harness({ cfg = {} } = {}) {
     })
     return { result, nextCalled, listener: l }
   }
-  return { retry, sent, logs, listeners, emit, requestError, state: () => retry.state('s1') }
+  /** 调一次 `agent/request-finish` waterfall（alpha.1 路径）。 */
+  const requestFinish = (payload) => {
+    const l = listeners.find((x) => x.event === 'agent/request-finish')
+    assert.ok(l, 'agent/request-finish 监听必须注册')
+    let nextCalled = 0
+    const result = l.fn(payload, () => {
+      nextCalled += 1
+      return { kind: 'retry' }
+    })
+    return { result, nextCalled, listener: l }
+  }
+  return { retry, sent, logs, listeners, emit, requestError, requestFinish, state: () => retry.state('s1') }
 }
 
 const CONNECT_ERROR = {
@@ -63,6 +74,74 @@ test('监听注册：agent/request-error 以 prepend 排到宿主 llm-retry 外�
   const l = h.listeners.find((x) => x.event === 'agent/request-error')
   assert.ok(l, '必须注册 agent/request-error')
   assert.deepEqual(l.options, { prepend: true })
+  // rc.5 走 request-error，alpha.1 走 request-finish：两条监听必须同时存在。
+  const f = h.listeners.find((x) => x.event === 'agent/request-finish')
+  assert.ok(f, '必须注册 agent/request-finish')
+  assert.deepEqual(f.options, { prepend: true })
+})
+
+test('finish（alpha.1）：error/aborted 且带 failure 的 connect 异常阻断 next', () => {
+  const h = harness()
+  for (const kind of ['error', 'aborted']) {
+    const r = h.requestFinish({
+      agent: { session: { id: 's1' } },
+      turn: 1,
+      config: { provider: 'trae' },
+      reason: { kind, failure: { code: 'RATE_LIMIT', status: 429 } },
+    })
+    assert.equal(r.result, undefined, `${kind} 应返回 undefined`)
+    assert.equal(r.nextCalled, 0, `${kind} 命中 connect 异常不得放行到 llm-retry`)
+  }
+  assert.ok(h.logs.some((m) => m.includes('trae:RATE_LIMIT') && m.includes('request-finish') === false), '日志必须能定位 provider:code')
+})
+
+test('finish（alpha.1）：成功结束即使带 failure 对象也放行 next', () => {
+  const h = harness()
+  const r = h.requestFinish({
+    agent: { session: { id: 's1' } },
+    turn: 1,
+    config: { provider: 'trae' },
+    reason: { kind: 'completed', failure: { code: 'RATE_LIMIT' } },
+  })
+  assert.equal(r.nextCalled, 1, 'completed 不进入 connect 异常判定')
+  assert.deepEqual(r.result, { kind: 'retry' })
+  const maxTokens = h.requestFinish({
+    agent: { session: { id: 's1' } },
+    turn: 1,
+    config: { provider: 'trae' },
+    reason: { kind: 'max-tokens' },
+  })
+  assert.equal(maxTokens.nextCalled, 1, 'max-tokens 必须放行给宿主')
+  const malformed = h.requestFinish({
+    agent: { session: { id: 's1' } },
+    turn: 1,
+    config: { provider: 'trae' },
+    reason: { kind: 'error', failure: null },
+  })
+  assert.equal(malformed.nextCalled, 1, 'error 但没有 failure 时放行')
+})
+
+test('finish（alpha.1）：非 connect provider 放行 next；异常被记住后同回合不再自动重试', async () => {
+  const h = harness()
+  const other = h.requestFinish({
+    agent: { session: { id: 's1' } },
+    turn: 1,
+    config: { provider: 'deepseek-official' },
+    reason: { kind: 'error', failure: { code: 'RATE_LIMIT', status: 429 } },
+  })
+  assert.equal(other.nextCalled, 1, '非 connect provider 必须交回宿主')
+  assert.deepEqual(other.result, { kind: 'retry' })
+
+  const connect = h.requestFinish({
+    agent: { session: { id: 's1' } },
+    turn: 2,
+    config: { provider: 'workbuddy-global' },
+    reason: { kind: 'error', failure: { code: 'AUTH', status: 403 } },
+  })
+  assert.equal(connect.nextCalled, 0)
+  h.emit('turn/end', { turn: 2, reason: { kind: 'error', error: { code: 'RATE_LIMIT', status: 429 } } })
+  await settle(40)
+  assert.equal(h.sent.length, 0, 'finish 记录的 connect 异常必须阻止本插件 own retry')
 })
 
 test('connect 异常：不调用 next（宿主 llm-retry 看不到失败），返回 undefined', () => {

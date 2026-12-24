@@ -95,10 +95,27 @@ export interface RequestErrorPayload {
  */
 export type RequestErrorListener = (payload: RequestErrorPayload | undefined, next: () => unknown) => unknown
 
+/**
+ * alpha.1 `agent/request-finish` waterfall 载荷的子集：
+ * `{ agent, turn, step, config, reason: { kind, failure? }, ... }`。
+ * 仅 `reason.kind` 为 `error`/`aborted` 且带 `failure` 时才做 connect 异常判定。
+ */
+export interface RequestFinishPayload {
+  agent?: { session?: { id?: unknown } | null; id?: unknown } | null
+  turn?: unknown
+  step?: unknown
+  config?: { provider?: unknown } | null
+  reason?: { kind?: unknown; failure?: FailureLike | null } | null
+}
+
+/** `agent/request-finish` waterfall 监听（返回 undefined 即不重试，调用 next 放行）。 */
+export type RequestFinishListener = (payload: RequestFinishPayload | undefined, next: () => unknown) => unknown
+
 /** 事件总线（只用到这两种形状；第三参是 cordis 的 `prepend` 选项）。 */
 export interface RetryEventBus {
   (event: 'session/event', fn: SessionEventListener): () => void
   (event: 'agent/request-error', fn: RequestErrorListener, options?: { prepend?: boolean }): () => void
+  (event: 'agent/request-finish', fn: RequestFinishListener, options?: { prepend?: boolean }): () => void
 }
 
 /** createRetry 对外面。 */
@@ -393,18 +410,21 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
     return classifyFailure(failure, { warn: (msg) => ctx.logger?.warn?.(msg) })
   }
 
-  /** 从 `agent/request-error` 载荷取会话 id（agent.session.id 优先，退回 agent.id）。 */
-  function payloadSessionId(payload: RequestErrorPayload | undefined): string | undefined {
+  /** 从 request-error / request-finish 载荷取会话 id（agent.session.id 优先，退回 agent.id）。 */
+  function payloadSessionId(payload: RequestErrorPayload | RequestFinishPayload | undefined): string | undefined {
     const agent = payload?.agent
     const id = agent?.session?.id ?? agent?.id
     return typeof id === 'string' && id !== '' ? id : undefined
   }
 
   /** 记录 connect API 异常（覆盖写）；turn 缺失时只记标签，由 turn/end 按「最近一条」消费。 */
-  function rememberConnectAnomaly(sessionId: string, payload: RequestErrorPayload | undefined): void {
-    const rec: { turn?: number; label: string } = { label: connectApiLabel(payload?.provider, payload?.failure) }
-    const turn = Number(payload?.turn)
-    if (Number.isSafeInteger(turn) && turn >= 0) rec.turn = turn
+  function rememberConnectAnomaly(
+    sessionId: string,
+    { provider, failure, turn }: { provider?: unknown; failure?: FailureLike | null; turn?: unknown },
+  ): void {
+    const rec: { turn?: number; label: string } = { label: connectApiLabel(provider, failure) }
+    const turnNumber = Number(turn)
+    if (Number.isSafeInteger(turnNumber) && turnNumber >= 0) rec.turn = turnNumber
     connectAnomalies.set(sessionId, rec)
   }
 
@@ -609,8 +629,35 @@ export function createRetry({ ctx, getSettings, isFrozen, send, probe }: RetryDe
     try {
       if (isConnectApiAnomaly(payload?.provider, payload?.failure)) {
         const sid = payloadSessionId(payload)
-        if (typeof sid === 'string') rememberConnectAnomaly(sid, payload)
+        if (typeof sid === 'string') {
+          rememberConnectAnomaly(sid, { provider: payload?.provider, failure: payload?.failure, turn: payload?.turn })
+        }
         const label = connectApiLabel(payload?.provider, payload?.failure)
+        ctx.logger?.info?.(
+          `[session-guard] connect API anomaly ${label}${typeof sid === 'string' ? ` on ${sid}` : ''} — host retry suppressed`,
+        )
+        return undefined
+      }
+    } catch (e) {
+      // 判定异常 → fail-open：放行给内层（与全插件 fail-open 口径一致）。
+      ctx.logger?.warn?.(`[session-guard] connect guard failed open: ${String((e as Error)?.message || e)}`)
+    }
+    return next()
+  }, { prepend: true })
+
+  // alpha.1 用 agent/request-finish 取代 agent/request-error。只拦失败尝试的 connect 异常：
+  // 返回 undefined 让宿主把失败保持为终态，不再由 llm-retry 重发；成功/非 connect 一律委托 next()。
+  ctx.on?.('agent/request-finish', (payload, next) => {
+    try {
+      const kind = payload?.reason?.kind
+      const failure = payload?.reason?.failure
+      const provider = payload?.config?.provider
+      if ((kind === 'error' || kind === 'aborted') && failure != null && isConnectApiAnomaly(provider, failure)) {
+        const sid = payloadSessionId(payload)
+        if (typeof sid === 'string') {
+          rememberConnectAnomaly(sid, { provider, failure, turn: payload?.turn })
+        }
+        const label = connectApiLabel(provider, failure)
         ctx.logger?.info?.(
           `[session-guard] connect API anomaly ${label}${typeof sid === 'string' ? ` on ${sid}` : ''} — host retry suppressed`,
         )

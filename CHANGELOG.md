@@ -7,6 +7,12 @@
 - **发布收口补齐 `dsh-*` 线标签同步**：`scripts/release-slice.mjs` 在正式手发布后按 CI 工作流第 ⑦ 步的口径，把每个 `dsh-*` 线标签重指到刚发布的正式版（查询/写入失败只告警，不回滚已发布的版本）。根因是本地走 `release-slice` 发布不经过 CI，4.7.45 / 4.7.46 两轮修复发布后线标签仍停在 4.7.44，`dsh-0.1.2` / `dsh-0.1.5` / `dsh-0.1.7` / `dsh-0.2.0` / `dsh-0.2.1-rc.2…rc.5` 的宿主拿不到这两轮修复；registry 上的 8 个标签已按本口径回填到 4.7.46。
 - **多语言更新日志标注覆盖截止**：`CHANGELOG.de/ja/ko/fr/it/ru/es/pt.md` 自 4.3.0 起未再跟随英文更新，此前文件内没有任何提示；现于各文件首节前注明「翻译更新到 4.3.0，4.3.1 起见英文 CHANGELOG」，不再让停更的翻译冒充完整记录。
 
+## 4.7.48-rc.1 — 2026-12-27
+
+**适配 DSH 0.4.0-alpha.2+：Timer 服务迁入 `std` 命名空间（`std:timer`）；旧线不再激活，`engines.dsh` 下界收紧为 `>=0.4.0-alpha.2-0`。**
+
+- **DSH 0.4.0-alpha.2+ Timer 服务迁移**：Cordis 将 Timer 移入 `std` 命名空间（键 `timer` → `std:timer`，`ctx.timer` → `ctx.std.timer`）。`inject` 改声明 `std:timer`，tick（30s）与假日刷新（1h）两处调度改读 `ctx.std.timer.interval`，`HostTimer`/`ApplyCtx` 类型同步。旧宿主没有 `std:timer` 提供方，本插件不再在 `<=0.4.0-alpha.1` 线激活；`engines.dsh` 下界相应收紧为 `>=0.4.0-alpha.2-0`。验证见 `tests/index-apply.test.mjs`（inject 含 `std:timer`、不再硬依赖 `timer`，并断言两次 `ctx.std.timer.interval` 调用的周期）。
+
 ## 4.7.47-rc.1 — 2026-12-24
 
 **适配 DSH 0.4.0-alpha.1：请求结束事件补齐 connect API 异常拦截；宿主声明上界抬到 `<0.5.0-0`。**

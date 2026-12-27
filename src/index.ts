@@ -41,7 +41,7 @@ import { registerSettingsBridgeRoutes } from './settings-bridge.js'
 export const Config = SettingsSchema
 
 export const name = 'session-guard'
-export const inject = ['agents', 'webServer', 'timer', 'goals']
+export const inject = ['agents', 'webServer', 'std:timer', 'goals']
 
 export { NS, DEFAULT_SETTINGS }
 
@@ -56,7 +56,8 @@ function readVolatileValue(value: unknown): unknown {
  * 全部可选 —— 老宿主线缺 webServer/timer/commands 时靠 fail-open 跳过。
  */
 interface ApplyCtx extends HostCtx {
-  timer: HostTimer
+  /** DSH >= 0.4.0-alpha.2 moved the timer service under the std namespace. */
+  std: { timer: HostTimer }
   webServer?: HostWebServer
   settings?: { register?(...args: unknown[]): unknown; describe?(): unknown; get?(ns: string): unknown }
 }
@@ -501,7 +502,7 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
     }
   }
 
-  ctx.effect?.(() => { ctx.timer.interval(tick, 30_000) }, 'session-guard: tick')
+  ctx.effect?.(() => { ctx.std.timer.interval(tick, 30_000) }, 'session-guard: tick')
   tick()
 
   // ── 修正表自动刷新：启动后立即核对一次，之后每小时 ensureFresh ──
@@ -510,7 +511,7 @@ export function apply(ctx: ApplyCtx, config: Record<string, unknown> = {}): void
     void holidays.ensureFresh({ autoFetch: readCfg().holidayAutoFetch === true })
       .catch((e) => ctx.logger?.warn?.(`[session-guard] holiday refresh failed: ${String(e)}`))
   }
-  ctx.effect?.(() => { ctx.timer.interval(holidayRefresh, 3_600_000) }, 'session-guard: holiday refresh')
+  ctx.effect?.(() => { ctx.std.timer.interval(holidayRefresh, 3_600_000) }, 'session-guard: holiday refresh')
   holidayRefresh()
 
   // ── HTTP 路由 ──

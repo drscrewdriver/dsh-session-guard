@@ -122,7 +122,7 @@ export interface HostWebServer {
   [k: string]: unknown
 }
 
-/** timer 服务（`ctx.timer.interval`）。 */
+/** timer 服务（`ctx.std.timer.interval`；DSH 0.4.0-alpha.2 起键为 `std:timer`）。 */
 export interface HostTimer {
   interval(fn: () => void, ms: number): { unref?(): void } | (() => void)
   [k: string]: unknown
@@ -158,7 +158,8 @@ export interface HostCtx {
   }
   goals?: HostGoalsService
   webServer?: HostWebServer
-  timer?: HostTimer
+  /** Cordis std namespace (DSH >= 0.4.0-alpha.2 exposes `std:timer` here). */
+  std?: { timer?: HostTimer; [k: string]: unknown }
   commands?: HostCommandsService
   settings?: unknown
   logger?: HostLogger

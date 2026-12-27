@@ -18,9 +18,10 @@ function fakeCtx() {
   const disposers = []
   const routes = []
   const provided = []
+  const intervals = []
   const ctx = {
     agents: { get: () => undefined, roots: () => [], list: () => [] },
-    timer: { interval: () => ({ unref() {} }) },
+    std: { timer: { interval: (fn, ms) => { intervals.push({ fn, ms }); return { unref() {} } } } },
     webServer: { register: (def) => { routes.push(def); return () => {} } },
     commands: { register: (def) => { commands.push(def); return () => {} } },
     get: () => undefined,
@@ -34,7 +35,7 @@ function fakeCtx() {
     },
     logger: { warn() {}, error() {}, info() {} },
   }
-  return { ctx, commands, listeners, disposers, routes, provided }
+  return { ctx, commands, listeners, disposers, routes, provided, intervals }
 }
 
 function withTmpState(t) {
@@ -54,10 +55,15 @@ function withTmpState(t) {
 
 test('apply()：契约（name/inject）与关键接线', (t) => {
   withTmpState(t)
-  const { ctx, listeners, provided, routes } = fakeCtx()
+  const { ctx, listeners, provided, routes, intervals } = fakeCtx()
   assert.equal(name, 'session-guard')
-  assert.deepEqual(inject, ['agents', 'webServer', 'timer', 'goals'])
+  assert.deepEqual(inject, ['agents', 'webServer', 'std:timer', 'goals'])
+  assert.ok(!inject.includes('timer'), 'old bare timer service must not be a hard dependency')
   assert.doesNotThrow(() => apply(ctx))
+  // Both scheduled jobs must go through the namespaced std timer service.
+  assert.deepEqual(intervals.map((t) => t.ms), [30_000, 3_600_000])
+  assert.equal(typeof intervals[0].fn, 'function')
+  assert.equal(typeof intervals[1].fn, 'function')
   // 冗余端口 + 三个 waterfall 监听（session/event、agent/request、agent/pre-step）
   assert.deepEqual(provided.map(([k]) => k), ['sessionGuard'])
   const events = listeners.map(([e]) => e)
